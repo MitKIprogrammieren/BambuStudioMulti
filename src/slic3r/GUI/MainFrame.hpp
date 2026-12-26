@@ -233,6 +233,7 @@ protected:
 
 #ifdef __WIN32__
     WXLRESULT MSWWindowProc(WXUINT nMsg, WXWPARAM wParam, WXLPARAM lParam) override;
+    void log_display_message(WXUINT nMsg, WXWPARAM wParam, WXLPARAM lParam);
 #endif
 
 public:
@@ -281,8 +282,9 @@ public:
         eExportAllSlicedFile = 8,
         ePrintMultiMachine   = 9,
         eSendMultiApp        = 10,
-        ePrintAssigned       = 11, // bambustudiomulti: send each plate to its assigned printer
-        ePrintToDevice       = 12  // bambustudiomulti: send the current plate to m_print_target_dev
+        eSendMultiAppAll     = 11,
+        ePrintAssigned       = 12, // bambustudiomulti: send each plate to its assigned printer
+        ePrintToDevice       = 13  // bambustudiomulti: send the current plate to m_print_target_dev
     };
 
     std::string m_print_target_dev; // bambustudiomulti: printer for ePrintToDevice
@@ -318,6 +320,7 @@ public:
     void        register_win32_callbacks();
     void        init_menubar_as_editor();
     bool        check_bbl_farm_client_installed();
+    bool        check_bbl_farm_client_support_send_all();
     void        init_menubar_as_gcodeviewer();
     void        update_menubar();
     void        update_calibration_button_status();
@@ -413,7 +416,8 @@ public:
 
     // BBS. Replace title bar and menu bar with top bar.
     BBLTopbar*            m_topbar{ nullptr };
-    PrintHostQueueDialog* printhost_queue_dlg() { return m_printhost_queue_dlg; }
+    // Lazily constructed; first Show / upload / job-queue bind creates it.
+    PrintHostQueueDialog *printhost_queue_dlg();
     Plater*               m_plater { nullptr };
     //BBS: GUI refactor
     MonitorPanel*         m_monitor{ nullptr };
@@ -441,9 +445,11 @@ public:
     ParamsDialog*         m_param_dialog{ nullptr };
     //BBS
     SettingsDialog        m_settings_dialog;
-    DiffPresetDialog      diff_dialog;
+    // DiffPresetDialog deep-copies PresetBundle twice; create on first compare.
+    std::unique_ptr<DiffPresetDialog> m_diff_dialog;
+    DiffPresetDialog &diff_dialog();
     wxWindow*             m_plater_page{ nullptr };
-    PrintHostQueueDialog* m_printhost_queue_dlg;
+    PrintHostQueueDialog* m_printhost_queue_dlg{nullptr};
 
     // BBS
     mutable int m_print_select{ ePrintAll };
