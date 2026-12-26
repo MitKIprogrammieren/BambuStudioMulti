@@ -165,6 +165,7 @@
 #include "Gizmos/GLGizmoSVG.hpp" // Drop SVG file
 // BBS
 #include "Widgets/SwitchButton.hpp"
+#include "PrinterPicturePanel.hpp"
 #include "Widgets/ProgressDialog.hpp"
 #include "BBLStatusBar.hpp"
 #include "BitmapCache.hpp"
@@ -939,6 +940,7 @@ struct Sidebar::priv
     Button *btn_sync_printer;
     std::shared_ptr<int> counter_sync_printer = std::make_shared<int>();
     wxTimer *            timer_sync_printer = new wxTimer();
+    PrinterPicturePanel *printer_pictures   = nullptr; // bambustudiomulti
     // Printer - ams
     // left/right_extruder serve dual-extruder printers with one nozzle per extruder;
     // printers with a nozzle rack use nozzle_card instead.
@@ -1298,6 +1300,8 @@ void Sidebar::priv::layout_printer(bool isBBL, NozzleLayout layout)
         hsizer_printer->Add(panel_printer_preset, 1, wxEXPAND, 0);
         hsizer_printer->Add(panel_printer_bed, 0, wxLEFT | wxEXPAND, FromDIP(4));
         hsizer_printer->Add(btn_sync_printer, 0, wxLEFT | wxEXPAND, FromDIP(4));
+        if (printer_pictures == nullptr) printer_pictures = new PrinterPicturePanel(m_panel_printer_content);
+        vsizer_printer->Add(printer_pictures, 0, wxEXPAND | wxTOP, FromDIP(4));
         vsizer_printer->Add(hsizer_printer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(4));
         vsizer_printer->AddSpacer(FromDIP(4));
         // Printer - extruder
@@ -28284,6 +28288,22 @@ bool Plater::has_any_assigned_plate() const
 }
 
 bool Plater::is_sending_to_assigned_printers() const { return p->m_assigned_run.active; }
+
+void Plater::select_printer_profile_of(const std::string &dev_id)
+{
+    Slic3r::DeviceManager *dev = wxGetApp().getDeviceManager();
+    MachineObject *        obj = dev ? dev->get_my_machine(dev_id) : nullptr;
+    if (!obj) return;
+    const std::string preset = bsm_printer_preset_for_machine(obj);
+    if (preset.empty()) {
+        MessageDialog(this, wxString::Format(_L("No printer profile was found for \"%s\". Install the profile of this printer model first."), from_u8(obj->get_dev_name())),
+                      _L("Printer"), wxICON_WARNING | wxOK).ShowModal();
+        return;
+    }
+    // asks about unsaved profile changes by itself
+    if (wxGetApp().preset_bundle->printers.get_selected_preset_name() != preset)
+        wxGetApp().get_tab(Preset::TYPE_PRINTER)->select_preset(preset);
+}
 
 void Plater::set_printer_per_plate(bool enable)
 {

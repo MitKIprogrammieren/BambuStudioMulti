@@ -625,6 +625,7 @@ public:
     bool has_any_assigned_plate() const;
     // slice every assigned plate with its printer profile and send it to its printer
     void send_to_assigned_printers();
+    void select_printer_profile_of(const std::string &dev_id); // printer pictures, per-plate switch off
     void set_printer_per_plate(bool enable); // on / off switch in the sidebar
     // slice the plate (current if -1) with the profile of this printer and send it there
     void send_plate_to_printer(int plate_idx, const std::string &dev_id);

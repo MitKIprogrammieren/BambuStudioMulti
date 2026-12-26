@@ -26494,3 +26494,18 @@ msgstr "Die Kopie ohne Druckerzuteilung ist gespeichert. Dein eigentliches Proje
 
 msgid "\"Printer per plate\" is switched off, but this project contains printer assignments.\n\nSave project: the assignments stay in your file.\nCopy without assignment: creates a separate file, e.g. for MakerWorld."
 msgstr "„Drucker pro Platte“ ist ausgeschaltet, in diesem Projekt sind aber Drucker zugeteilt.\n\nProjekt speichern: Die Zuteilung bleibt in deiner Datei.\nKopie ohne Zuteilung: Legt eine eigene Datei an, zum Beispiel für MakerWorld."
+
+msgid "Click to assign this printer to the current plate. Click again to remove it."
+msgstr "Anklicken teilt diesen Drucker der aktuellen Platte zu. Nochmal anklicken hebt es auf."
+
+msgid "Click to use this printer for the project."
+msgstr "Anklicken nimmt diesen Drucker für das ganze Projekt."
+
+msgid "Slow"
+msgstr "Langsam"
+
+msgid "Top layers"
+msgstr "Deckschichten"
+
+msgid "Bottom layers"
+msgstr "Bodenschichten"

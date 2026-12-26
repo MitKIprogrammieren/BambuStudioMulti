@@ -106,6 +106,9 @@ private:
 
     void messureSize();
 
+    // "-" left and "+" right; narrow boxes keep the two small arrows
+    bool m_wide{false};
+
     Button *createButton(bool inc);
 
     // some useful events

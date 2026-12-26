@@ -225,13 +225,15 @@ void SpinInput::render(wxDC& dc)
     wxSize size = GetSize();
     // draw seperator of buttons
     wxPoint pt = button_inc->GetPosition();
-    pt.y = size.y / 2;
-    dc.SetPen(wxPen(border_color.defaultColor()));
-    dc.DrawLine(pt, pt + wxSize{button_inc->GetSize().x - 2, 0});
+    if (!m_wide) {
+        pt.y = size.y / 2;
+        dc.SetPen(wxPen(border_color.defaultColor()));
+        dc.DrawLine(pt, pt + wxSize{button_inc->GetSize().x - 2, 0});
+    }
     // draw label
     auto label = GetLabel();
     if (!label.IsEmpty()) {
-        pt.x = size.x - labelSize.x - 5;
+        pt.x = size.x - labelSize.x - (m_wide ? button_inc->GetSize().x + 5 : 5);
         pt.y = (size.y - labelSize.y) / 2;
         dc.SetFont(GetFont());
         dc.SetTextForeground(label_color.colorForStates(states));
@@ -255,6 +257,24 @@ void SpinInput::messureSize()
     btnSize.x = btnSize.x * btnSize.y / 10;
     wxClientDC dc(this);
     labelSize  = dc.GetMultiLineTextExtent(GetLabel());
+    const int step = FromDIP(18);
+    const bool wide = size.x - labelSize.x - 2 * step - 12 >= FromDIP(17);
+    if (wide != m_wide) {
+        m_wide = wide;
+        button_inc->SetIcon(wide ? "zahl_plus" : "spin_inc");
+        button_dec->SetIcon(wide ? "zahl_minus" : "spin_dec");
+    }
+    if (wide) {
+        btnSize    = {step, size.y - 6};
+        textSize.x = size.x - labelSize.x - 2 * step - 12;
+        text_ctrl->SetSize(textSize);
+        text_ctrl->SetPosition({step + 5, (size.y - textSize.y) / 2});
+        button_inc->SetSize(btnSize);
+        button_dec->SetSize(btnSize);
+        button_dec->SetPosition({3, 3});
+        button_inc->SetPosition({size.x - step - 3, 3});
+        return;
+    }
     textSize.x = size.x - labelSize.x - btnSize.x - 16;
     text_ctrl->SetSize(textSize);
     text_ctrl->SetPosition({6 + btnSize.x, (size.y - textSize.y) / 2});
@@ -266,7 +286,7 @@ void SpinInput::messureSize()
 
 Button *SpinInput::createButton(bool inc)
 {
-    auto btn = new Button(this, "", inc ? "spin_inc" : "spin_dec", wxBORDER_NONE, 6);
+    auto btn = new Button(this, "", inc ? "spin_inc" : "spin_dec", wxBORDER_NONE, 9);
     btn->SetCornerRadius(0);
     btn->DisableFocusFromKeyboard();
     btn->Bind(wxEVT_LEFT_DOWN, [=](auto &e) {

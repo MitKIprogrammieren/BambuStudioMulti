@@ -3,6 +3,7 @@
 
 #include <wx/dc.h>
 #include <wx/textctrl.h>
+#include <functional>
 #include "StaticBox.hpp"
 
 class TextInputValChecker;
@@ -26,6 +27,13 @@ class TextInput : public wxNavigationEnabled<StaticBox>
     // never be drawn under (e.g. an overlay button/divider positioned on top of this
     // control by an owning widget). Only affects the ellipsis boundary in render().
     int m_reserved_right_width = 0;
+
+    // "-" at the left and "+" at the right end, see SetStepper
+    std::function<void(int)> m_stepper;
+    int                      m_stepper_hover = 0;
+    bool                     m_stepper_bound = false;
+    int  stepperWidth() const;
+    int  stepperAt(const wxPoint &pos) const;
 
     std::vector<std::shared_ptr<TextInputValChecker>> m_checkers;
 
@@ -77,6 +85,13 @@ public:
 
     // See m_reserved_right_width.
     void SetReservedRightWidth(int width);
+
+    /**
+     * \brief Show "-" and "+" beside the value
+     *
+     * \param stepper called with -1 or +1 on a click, empty removes both
+     */
+    void SetStepper(std::function<void(int)> stepper);
 
     virtual void Rescale();
 

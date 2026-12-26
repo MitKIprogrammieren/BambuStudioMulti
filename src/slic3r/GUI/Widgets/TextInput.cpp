@@ -194,6 +194,45 @@ void TextInput::SetReservedRightWidth(int width)
     Refresh();
 }
 
+void TextInput::SetStepper(std::function<void(int)> stepper)
+{
+    if (!stepper && !m_stepper) return;
+    m_stepper       = std::move(stepper);
+    m_stepper_hover = 0;
+    if (!m_stepper_bound) {
+        m_stepper_bound = true;
+        auto hover = [this](int side) {
+            if (side == m_stepper_hover) return;
+            m_stepper_hover = side;
+            SetCursor(side == 0 ? wxCURSOR_ARROW : wxCURSOR_HAND);
+            Refresh();
+        };
+        auto click = [this](wxMouseEvent &e) {
+            const int side = stepperAt(e.GetPosition());
+            if (side != 0 && m_stepper && IsThisEnabled())
+                m_stepper(side);
+            else
+                e.Skip();
+        };
+        Bind(wxEVT_LEFT_DOWN, click);
+        Bind(wxEVT_LEFT_DCLICK, click);
+        Bind(wxEVT_MOTION, [this, hover](wxMouseEvent &e) { hover(IsThisEnabled() ? stepperAt(e.GetPosition()) : 0); e.Skip(); });
+        Bind(wxEVT_LEAVE_WINDOW, [hover](wxMouseEvent &e) { hover(0); e.Skip(); });
+    }
+    messureSize();
+    SetSize(GetSize());
+    Refresh();
+}
+
+int TextInput::stepperWidth() const { return m_stepper ? FromDIP(18) : 0; }
+
+int TextInput::stepperAt(const wxPoint &pos) const
+{
+    const int width = stepperWidth();
+    if (width == 0) return 0;
+    return pos.x < width ? -1 : pos.x >= GetSize().x - width ? 1 : 0;
+}
+
 void TextInput::Rescale()
 {
     if (!this->icon.name().empty())
@@ -238,7 +277,7 @@ void TextInput::DoSetSize(int x, int y, int width, int height, int sizeFlags)
     // The border/background/dropdown arrow are custom-painted from the full bounds; a partial
     // erase on grow would leave the old right edge stale, so force a full repaint on any resize.
     if (size != oldSize) Refresh();
-    wxPoint textPos = {5, 0};
+    wxPoint textPos = {m_stepper ? stepperWidth() + 2 : 5, 0};
     if (this->icon.bmp().IsOk()) {
         wxSize szIcon = this->icon.GetBmpSize();
         textPos.x += szIcon.x;
@@ -262,7 +301,7 @@ void TextInput::DoSetSize(int x, int y, int width, int height, int sizeFlags)
         wxSize unitSize = dc.GetTextExtent(m_unit);
         int unit_space = (m_unit.IsEmpty() ? 0 : unitSize.x + 5) + 10;
         wxSize textSize = text_ctrl->GetSize();
-        textSize.x = size.x - textPos.x - labelSize.x - 10 - prefix_space;
+        textSize.x = size.x - textPos.x - labelSize.x - (m_stepper ? stepperWidth() + 2 : 10) - prefix_space;
         if(textSize.x < -1) textSize.x = -1;
         text_ctrl->SetSize(textSize);
         text_ctrl->SetPosition({textPos.x + prefix_space, (size.y - textSize.y) / 2});
@@ -295,7 +334,17 @@ void TextInput::render(wxDC& dc)
     bool   align_center = GetWindowStyle() & wxALIGN_CENTER_HORIZONTAL;
     bool   align_right = GetWindowStyle() & wxALIGN_RIGHT;
     // start draw
-    wxPoint pt = {5, 0};
+    wxPoint pt = {m_stepper ? stepperWidth() + 2 : 5, 0};
+    if (m_stepper) {
+        const int width = stepperWidth(), arm = FromDIP(4), y = size.y / 2;
+        for (int side : {-1, 1}) {
+            const bool on = side == m_stepper_hover && (states & StateColor::Enabled);
+            dc.SetPen(wxPen(on ? StateColor::darkModeColorFor(ThemeColor::BrandGreen) : label_color.colorForStates(states), FromDIP(1)));
+            const int x = side < 0 ? width / 2 + 1 : size.x - width / 2 - 1;
+            dc.DrawLine(x - arm, y, x + arm + 1, y);
+            if (side > 0) dc.DrawLine(x, y - arm, x, y + arm + 1);
+        }
+    }
     if (icon.bmp().IsOk()) {
         wxSize szIcon = icon.GetBmpSize();
         pt.y = (size.y - szIcon.y) / 2;
@@ -336,7 +385,7 @@ void TextInput::render(wxDC& dc)
             else
             {
                 pt.x += textSize.x + prefix_space;
-                pt.y = (size.y + textSize.y) / 2 - labelSize.y;
+                pt.y = m_stepper ? (size.y - labelSize.y) / 2 : (size.y + textSize.y) / 2 - labelSize.y;
             }
             dc.SetTextForeground(label_color.colorForStates(states));
             dc.SetFont(GetFont());

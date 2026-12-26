@@ -637,6 +637,41 @@ bool is_defined_input_value(wxWindow* win, const ConfigOptionType& type)
     return true;
 }
 
+// Step of "-" and "+", rounded to a value that suits the unit and the size of the number.
+static double number_step(const ConfigOptionDef &opt, double value)
+{
+    value = std::abs(value);
+    if (opt.sidetext == "%") return value > 10. || value == 0. ? 5. : 1.;
+    if (value >= 2000.) return 500.;
+    if (value >= 500.) return 100.;
+    if (value >= 100.) return 10.;
+    if (value >= 20.) return 5.;
+    if (value >= 5.) return 1.;
+    if (value >= 1.) return .1;
+    return .02;
+}
+
+// The value after a click on "-" or "+"; an empty string when the text is not a number (e.g. N/A).
+static wxString step_number(const ConfigOptionDef &opt, wxString text, int direction)
+{
+    text.Trim(true).Trim(false);
+    const bool percent = text.EndsWith("%");
+    if (percent) text.RemoveLast();
+    text.Replace(",", ".");
+    double value;
+    if (!text.Trim(true).ToCDouble(&value)) return {};
+    ConfigOptionDef unit = opt;
+    if (percent) unit.sidetext = "%";
+    // just below a threshold, so that stepping down from 100 gives 95 and not 90
+    const double step = number_step(unit, direction < 0 ? std::max(0., std::abs(value) - 1e-6) : value);
+    value += direction * step;
+    if (std::abs(value) < 1e-9) value = 0.;
+    // a percentage of another value has its own scale, the limits are those of the plain number
+    if (!(percent && opt.type == coFloatOrPercent)) value = std::clamp<double>(value, opt.min, opt.max);
+    else value = std::max(value, 0.);
+    return double_to_string(value) + (percent ? "%" : "");
+}
+
 void TextCtrl::BUILD() {
     auto size = wxSize(def_width_wider() * m_em_unit, wxDefaultCoord);
     if (m_opt.height >= 0) size.SetHeight(m_opt.height*m_em_unit);
@@ -767,6 +802,22 @@ void TextCtrl::BUILD() {
 */
     // recast as a wxWindow to fit the calling convention
     window = dynamic_cast<wxWindow*>(temp);
+
+    const bool number = m_opt.type == coFloat || m_opt.type == coFloats || m_opt.type == coPercent || m_opt.type == coPercents ||
+                        m_opt.type == coFloatOrPercent;
+    if (!m_opt.multiline) {
+        // the box may come from the pool of a deleted field, so the steppers are always set anew
+        std::function<void(int)> stepper;
+        if (number && !m_opt.readonly && size.x >= 11 * m_em_unit)
+            stepper = [this](int direction) {
+                wxTextCtrl *   input = this->text_ctrl();
+                const wxString text  = step_number(m_opt, input->GetValue(), direction);
+                if (text.empty() || text == input->GetValue()) return;
+                input->SetValue(text);
+                propagate_value();
+            };
+        static_cast<::TextInput *>(temp)->SetStepper(stepper);
+    }
 }
 
 bool TextCtrl::value_was_changed()

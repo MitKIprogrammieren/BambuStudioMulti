@@ -7669,8 +7669,8 @@ void Tab::activate_selected_page(std::function<void()> throw_if_canceled)
     toggle_options();
     m_active_page->update_visibility(m_mode, true); // for taggle line
 
-    // bambustudiomulti: process settings (global, object, part) start with picture tiles
-    if (m_type == Preset::TYPE_PRINT || m_type == Preset::TYPE_MODEL) {
+    // bambustudiomulti: process settings (global, object, part) and the filament temperatures start with pictures
+    if (m_type == Preset::TYPE_PRINT || m_type == Preset::TYPE_MODEL || m_type == Preset::TYPE_FILAMENT) {
         if (m_picture_settings) m_picture_settings->Destroy();
         m_picture_settings = new PictureSettingsPanel(m_page_view, this, m_active_page->title());
         m_active_page->vsizer()->Insert(0, m_picture_settings, 0, wxEXPAND | wxTOP, FromDIP(4));
