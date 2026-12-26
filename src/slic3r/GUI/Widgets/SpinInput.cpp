@@ -29,7 +29,7 @@ SpinInput::SpinInput()
 {
     radius = 0;
     border_width     = 1;
-    border_color     = StateColor(std::make_pair(0xDBDBDB, (int) StateColor::Disabled), std::make_pair(0x00AE42, (int) StateColor::Hovered),
+    border_color     = StateColor(std::make_pair(0xDBDBDB, (int) StateColor::Disabled), std::make_pair(0x0A8F42, (int) StateColor::Hovered),
                               std::make_pair(0xDBDBDB, (int) StateColor::Normal));
     background_color = StateColor(std::make_pair(0xF0F0F1, (int) StateColor::Disabled), std::make_pair(*wxWHITE, (int) StateColor::Normal));
 }
@@ -56,6 +56,7 @@ void SpinInput::Create(wxWindow *parent,
                      int min, int max, int initial)
 {
     StaticBox::Create(parent, wxID_ANY, pos, size);
+    radius = FromDIP(6);
     SetFont(Label::Body_12);
     wxWindow::SetLabel(label);
     state_handler.attach({&label_color, &text_color});

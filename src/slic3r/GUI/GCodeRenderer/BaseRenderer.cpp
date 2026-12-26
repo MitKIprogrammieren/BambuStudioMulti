@@ -2372,7 +2372,7 @@ namespace Slic3r
 
                         // Render as hyperlink with green color and underline
                         std::string label = _u8L("View Summary");
-                        ImColor HyperColor = ImColor(0, 174, 66, 255).Value;
+                        ImColor HyperColor = ImColor(10, 143, 66, 255).Value;
                         ImGui::PushStyleColor(ImGuiCol_Text, HyperColor.Value);
                         imgui.text(label.c_str());
                         ImGui::PopStyleColor();
@@ -2854,7 +2854,7 @@ namespace Slic3r
                 ImGuiWrapper& imgui = *wxGetApp().imgui();
                 auto link_text = [&](const std::string& label) {
                     ImVec2 wiki_part_size = ImGui::CalcTextSize(label.c_str());
-                    ImColor HyperColor = ImColor(0, 174, 66, 255).Value;
+                    ImColor HyperColor = ImColor(10, 143, 66, 255).Value;
                     ImGui::PushStyleColor(ImGuiCol_Text, HyperColor.Value);
                     imgui.text(label.c_str());
                     ImGui::PopStyleColor();
@@ -2877,7 +2877,7 @@ namespace Slic3r
                     };
                 auto link_text_set_to_optional = [&](const std::string& label) {
                     ImVec2 wiki_part_size = ImGui::CalcTextSize(label.c_str());
-                    ImColor HyperColor = ImColor(0, 174, 66, 255).Value;
+                    ImColor HyperColor = ImColor(10, 143, 66, 255).Value;
                     ImGui::PushStyleColor(ImGuiCol_Text, HyperColor.Value);
                     imgui.text(label.c_str());
                     ImGui::PopStyleColor();
@@ -2903,7 +2903,7 @@ namespace Slic3r
                     };
                 auto link_filament_group_wiki = [&](const std::string& label) {
                     ImVec2 wiki_part_size = ImGui::CalcTextSize(label.c_str());
-                    ImColor HyperColor = ImColor(0, 174, 66, 255).Value;
+                    ImColor HyperColor = ImColor(10, 143, 66, 255).Value;
                     ImGui::PushStyleColor(ImGuiCol_Text, HyperColor.Value);
                     imgui.text(label.c_str());
                     ImGui::PopStyleColor();
@@ -3547,8 +3547,8 @@ namespace Slic3r
                     }
                     return ret;
                 };
-                static const ImVec4 LINE_NUMBER_COLOR = { 0, 174.0f / 255.0f, 66.0f / 255.0f, 1.0f };
-                static const ImVec4 SELECTION_RECT_COLOR = { 0, 174.0f / 255.0f, 66.0f / 255.0f, 1.0f };
+                static const ImVec4 LINE_NUMBER_COLOR = { 0, 143.0f / 255.0f, 66.0f / 255.0f, 1.0f };
+                static const ImVec4 SELECTION_RECT_COLOR = { 0, 143.0f / 255.0f, 66.0f / 255.0f, 1.0f };
                 static const ImVec4 COMMAND_COLOR = m_is_dark ? ImVec4(240.0f / 255.0f, 240.0f / 255.0f, 240.0f / 255.0f, 1.0f) : ImVec4(1.0f, 1.0f, 1.0f, 1.0f);
                 static const ImVec4 PARAMETERS_COLOR = m_is_dark ? ImVec4(179.0f / 255.0f, 179.0f / 255.0f, 179.0f / 255.0f, 1.0f) : ImVec4(206.0f / 255.0f, 206.0f / 255.0f, 206.0f / 255.0f, 1.0f);
                 static const ImVec4 COMMENT_COLOR = m_is_dark ? ImVec4(129.0f / 255.0f, 129.0f / 255.0f, 129.0f / 255.0f, 1.0f) : ImVec4(172.0f / 255.0f, 172.0f / 255.0f, 172.0f / 255.0f, 1.0f);

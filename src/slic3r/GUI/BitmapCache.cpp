@@ -358,9 +358,11 @@ wxBitmap* BitmapCache::load_svg(const std::string &light_bitmap_name, unsigned t
         replaces["\"#00FF00\""] = "\"#FF0000\"";
         replaces["\"#F1F1F1\""] = "\"#36363B\"";
         replaces["\"#DBDBDB\""] = "\"#4A4A51\"";
+        replaces["\"#0A8F42\""] = "\"#21A452\"";
     }
     if (!new_color.empty())
-        replaces["\"#00AE42\""] = "\"" + new_color + "\"";
+        replaces["\"#0A8F42\""] = "\"" + new_color + "\"";
+        replaces["\"#00" "AE42\""] = "\"" + new_color + "\""; // Symbole mit dem alten Bambu-Gruen
 
      NSVGimage *image = nullptr;
     if (strstr(bitmap_name.c_str(), "printer_thumbnail") == NULL) {

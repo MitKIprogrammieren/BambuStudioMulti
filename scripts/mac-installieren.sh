@@ -14,7 +14,10 @@ set -o pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 ARCH="$(uname -m)"                       # arm64 auf Apple-Silicon
-APP_NAME="Bambu Studio Multi.app"
+ANZEIGENAME="Bambu Studio Multi"
+# Der Zweig mit der neuen Oberfläche wird als eigene App daneben installiert
+[ "$(git -C "$REPO_DIR" branch --show-current 2>/dev/null)" = "moderne-oberflaeche" ] && ANZEIGENAME="Bambu Studio Multi Neu"
+APP_NAME="$ANZEIGENAME.app"
 ALTE_NAMEN=("BambuStudio Multi.app" "Bambu Lab Studio Multi.app" "Bambu Studio MultiBuildPlate.app")   # frühere Namen, werden entfernt
 ZIEL="$HOME/Applications/$APP_NAME"
 VENV="$REPO_DIR/.build-werkzeuge"
@@ -144,16 +147,16 @@ GEBAUT="$REPO_DIR/build/$ARCH/BambuStudio/BambuStudio.app"
 schritt "Installiere nach $ZIEL"
 mkdir -p "$HOME/Applications"
 if pgrep -f "$APP_NAME/Contents/MacOS" >/dev/null; then
-  echo "Bambu Studio Multi läuft noch und wird beendet."
+  echo "$ANZEIGENAME läuft noch und wird beendet."
   pkill -f "$APP_NAME/Contents/MacOS" || true
   sleep 2
 fi
 rm -rf "$ZIEL"
 for alt in "${ALTE_NAMEN[@]}"; do rm -rf "$HOME/Applications/$alt"; done
 cp -R "$GEBAUT" "$ZIEL"
-/usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName Bambu Studio Multi" "$ZIEL/Contents/Info.plist" 2>/dev/null \
-  || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string Bambu Studio Multi" "$ZIEL/Contents/Info.plist"
-/usr/libexec/PlistBuddy -c "Set :CFBundleName Bambu Studio Multi" "$ZIEL/Contents/Info.plist" 2>/dev/null || true
+/usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $ANZEIGENAME" "$ZIEL/Contents/Info.plist" 2>/dev/null \
+  || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string $ANZEIGENAME" "$ZIEL/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c "Set :CFBundleName $ANZEIGENAME" "$ZIEL/Contents/Info.plist" 2>/dev/null || true
 xattr -cr "$ZIEL"
 codesign --force --deep --sign - "$ZIEL" >/dev/null 2>&1 || echo "Hinweis: Ad-hoc-Signatur fehlgeschlagen, die App startet trotzdem meist."
 

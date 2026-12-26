@@ -13,9 +13,9 @@
 namespace ThemeColor {
 
 // Brand
-inline const wxColour BrandGreen{"#00AE42"};        // primary accent — buttons, selected borders, focus rings
-inline const wxColour BrandGreenHovered{"#3DCB73"}; // BrandGreen button hover state (== rgb 61,203,115)
-inline const wxColour BrandGreenPressed{"#1B8844"}; // BrandGreen button pressed state (== rgb 27,136,68)
+inline const wxColour BrandGreen{"#0A8F42"};        // primary accent — buttons, selected borders, focus rings
+inline const wxColour BrandGreenHovered{"#0FA650"}; // BrandGreen button hover state (== rgb 15,166,80)
+inline const wxColour BrandGreenPressed{"#076B31"}; // BrandGreen button pressed state (== rgb 7,107,49)
 inline const wxColour LightGreen{"#EDFAF2"};        // Light green success/tint background
 
 // Feedback / status — pre-declared because their meaning is obvious.

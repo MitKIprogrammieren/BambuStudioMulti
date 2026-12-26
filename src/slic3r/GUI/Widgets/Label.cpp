@@ -18,6 +18,19 @@ wxFont Label::sysFont(int size, bool bold, std::string lang_code)
     size = size * 4 / 5;
 #endif
 
+#ifdef __APPLE__
+    // Moderne Oberflaeche: auf dem Mac die Systemschrift, Ueberschriften halbfett.
+    // Japanisch und Koreanisch behalten ihre mitgelieferten Schriften.
+    if (lang_code != "ja" && lang_code != "ko") {
+        wxFont system_font = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
+        if (system_font.IsOk()) {
+            system_font.SetPointSize(size);
+            system_font.SetWeight(bold ? wxFONTWEIGHT_SEMIBOLD : wxFONTWEIGHT_NORMAL);
+            return system_font;
+        }
+    }
+#endif
+
     wxString face;
     if (lang_code == "ja") {
         face = wxString::FromUTF8("Source Han Sans JP Normal");
@@ -313,7 +326,7 @@ void Label::SetWindowStyleFlag(long style)
     wxStaticText::SetWindowStyleFlag(style);
     if (style & LB_HYPERLINK) {
         this->m_color = GetForegroundColour();
-        static wxColor clr_url("#00AE42");
+        static wxColor clr_url("#0A8F42");
         SetFont(this->m_font.Underlined());
         SetForegroundColour(clr_url);
         SetCursor(wxCURSOR_HAND);

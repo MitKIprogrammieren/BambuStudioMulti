@@ -519,7 +519,7 @@ void GLCanvas3D::LayersEditing::render_variable_layer_height_dialog(const GLCanv
         ImGui::SetCursorScreenPos(link_pos);
         ImGui::InvisibleButton("##mixed_sublayer_variable_layer_wiki", link_size);
         const bool link_hovered = ImGui::IsItemHovered();
-        const ImU32 link_col    = link_hovered ? IM_COL32(0, 240, 91, 255) : IM_COL32(0, 174, 66, 255);
+        const ImU32 link_col    = link_hovered ? IM_COL32(0, 240, 91, 255) : IM_COL32(10, 143, 66, 255);
         draw_list->AddText(link_pos, link_col, link.c_str());
         draw_list->AddLine(ImVec2(link_pos.x, link_pos.y + link_size.y - 1.0f * scale),
                            ImVec2(link_pos.x + link_size.x, link_pos.y + link_size.y - 1.0f * scale), link_col, std::max(1.0f, scale));
@@ -10046,12 +10046,12 @@ void GLCanvas3D::_render_imgui_select_plate_toolbar()
         ImTextureID btn_texture_id;
         if (all_plates_stats_item->slice_state == IMToolbarItem::SliceState::UNSLICED || all_plates_stats_item->slice_state == IMToolbarItem::SliceState::SLICING || all_plates_stats_item->slice_state == IMToolbarItem::SliceState::SLICE_FAILED)
         {
-            text_clr = ImVec4(0, 174.0f / 255.0f, 66.0f / 255.0f, 0.2f);
+            text_clr = ImVec4(0, 143.0f / 255.0f, 66.0f / 255.0f, 0.2f);
             btn_texture_id = (ImTextureID)(intptr_t)(all_plates_stats_item->image_texture_transparent.get_id());
         }
         else
         {
-            text_clr = ImVec4(0, 174.0f / 255.0f, 66.0f / 255.0f, 1);
+            text_clr = ImVec4(0, 143.0f / 255.0f, 66.0f / 255.0f, 1);
             btn_texture_id = (ImTextureID)(intptr_t)(all_plates_stats_item->image_texture.get_id());
         }
         imgui.disabled_begin(wxGetApp().plater()->get_helio_process_status() == Slic3r::HelioBackgroundProcess::State::STATE_RUNNING);

@@ -8,7 +8,7 @@
 namespace Slic3r { namespace GUI {
 
 static const wxColour TEXT_COLOUR = ThemeColor::TextPrimary; // #262E30, dark-mode mapped to #EFEFF0
-static const wxColour LINK_COLOUR = ThemeColor::BrandGreen;  // #00AE42, dark-mode mapped to #21A452
+static const wxColour LINK_COLOUR = ThemeColor::BrandGreen;  // #0A8F42, dark-mode mapped to #21A452
 
 // A run of mixed body text where some segments are bold and some are clickable links.
 struct RichSegment {
@@ -205,9 +205,9 @@ MinorsLogoutDialog::MinorsLogoutDialog(wxWindow* parent, wxString signin_url)
     auto body = new RichTextLabel(this, std::move(segs), body_width);
     sizer_main->Add(body, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(20));
 
-    StateColor btn_bg_green(std::pair<wxColour, int>(wxColour(27, 136, 68), StateColor::Pressed),
-                            std::pair<wxColour, int>(wxColour(61, 203, 115), StateColor::Hovered),
-                            std::pair<wxColour, int>(wxColour(0, 174, 66), StateColor::Normal));
+    StateColor btn_bg_green(std::pair<wxColour, int>(wxColour(7, 107, 49), StateColor::Pressed),
+                            std::pair<wxColour, int>(wxColour(15, 166, 80), StateColor::Hovered),
+                            std::pair<wxColour, int>(wxColour(10, 143, 66), StateColor::Normal));
 
     m_button_got_it = new Button(this, _L("Got it"));
     m_button_got_it->SetBackgroundColor(btn_bg_green);
