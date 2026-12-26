@@ -333,6 +333,8 @@ public:
     const std::string &get_assigned_dev_id() const { return printer_per_plate_enabled() ? m_assigned_dev_id : no_assignment(); }
     const std::string &get_assigned_dev_name() const { return printer_per_plate_enabled() ? m_assigned_dev_name : no_assignment(); }
     const std::string &get_assigned_printer_preset() const { return printer_per_plate_enabled() ? m_assigned_printer_preset : no_assignment(); }
+    // assignment kept in memory, also while the switch is off
+    bool               has_stored_assignment() const { return !m_assigned_dev_id.empty(); }
     static const std::string &no_assignment() { static const std::string empty; return empty; }
     void               refresh_plate_name() { m_name_change = true; }
     void               set_assigned_printer(const std::string &dev_id, const std::string &dev_name, const std::string &printer_preset);
@@ -1120,6 +1122,16 @@ public:
     /* load/store releted functions, with_gcode = true and plate_idx = -1, export all gcode
     * if with_gcode = true and specify plate_idx, export plate_idx gcode only
     */
+    // bambustudiomulti: while the per-plate switch is off, assignments are left out of a written 3mf
+    // unless this is set. Saving the project and the crash backup set it, so nothing gets lost.
+    void set_keep_stored_assignments(bool keep) { m_keep_stored_assignments = keep; }
+    bool keep_stored_assignments() const { return m_keep_stored_assignments; }
+    bool has_stored_assignments() const
+    {
+        return std::any_of(m_plate_list.begin(), m_plate_list.end(), [](const PartPlate *plate) { return plate && plate->has_stored_assignment(); });
+    }
+    bool m_keep_stored_assignments{false};
+
     int store_to_3mf_structure(PlateDataPtrs& plate_data_list, bool with_slice_info = true, int plate_idx = -1);
     int load_from_3mf_structure(PlateDataPtrs& plate_data_list, int filament_count = 1);
     //load gcode files

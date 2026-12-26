@@ -26477,5 +26477,20 @@ msgstr "So wird gedruckt"
 msgid "Printer per plate"
 msgstr "Drucker pro Platte"
 
-msgid "Assign a printer to each plate. Switched off, projects are saved without the assignment, e.g. for MakerWorld."
-msgstr "Teilt jeder Platte einen Drucker zu. Ausgeschaltet werden Projekte ohne diese Zuteilung gespeichert, zum Beispiel für MakerWorld."
+msgid "Assign a printer to each plate. Switched off, the plates behave like in the original Bambu Studio. When saving you can create a copy without the assignment, e.g. for MakerWorld."
+msgstr "Teilt jeder Platte einen Drucker zu. Ausgeschaltet verhalten sich die Platten wie im originalen Bambu Studio. Beim Speichern kannst du dann eine Kopie ohne Zuteilung anlegen, zum Beispiel für MakerWorld."
+
+msgid "Save copy without printer assignment"
+msgstr "Kopie ohne Druckerzuteilung speichern"
+
+msgid "Copy without assignment"
+msgstr "Kopie ohne Zuteilung"
+
+msgid "This is your project file. The copy needs a different name, otherwise the printer assignment would be lost."
+msgstr "Das ist deine Projektdatei. Die Kopie braucht einen anderen Namen, sonst ginge die Druckerzuteilung verloren."
+
+msgid "The copy without printer assignment was saved. Your project itself is unchanged and not saved yet."
+msgstr "Die Kopie ohne Druckerzuteilung ist gespeichert. Dein eigentliches Projekt ist unverändert und noch nicht gespeichert."
+
+msgid "\"Printer per plate\" is switched off, but this project contains printer assignments.\n\nSave project: the assignments stay in your file.\nCopy without assignment: creates a separate file, e.g. for MakerWorld."
+msgstr "„Drucker pro Platte“ ist ausgeschaltet, in diesem Projekt sind aber Drucker zugeteilt.\n\nProjekt speichern: Die Zuteilung bleibt in deiner Datei.\nKopie ohne Zuteilung: Legt eine eigene Datei an, zum Beispiel für MakerWorld."

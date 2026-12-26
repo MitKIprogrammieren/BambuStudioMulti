@@ -4055,7 +4055,7 @@ Sidebar::Sidebar(Plater *parent)
         h_sizer_title->AddStretchSpacer();
         // bambustudiomulti: small on / off switch; off = plates like in the original, nothing extra in the 3mf
         {
-            const wxString tip = _L("Assign a printer to each plate. Switched off, projects are saved without the assignment, e.g. for MakerWorld.");
+            const wxString tip = _L("Assign a printer to each plate. Switched off, the plates behave like in the original Bambu Studio. When saving you can create a copy without the assignment, e.g. for MakerWorld.");
             auto *label = new Label(p->m_panel_printer_title, Label::Body_12, _L("Printer per plate"));
             label->SetToolTip(tip);
             auto *per_plate = new SwitchButton(p->m_panel_printer_title);
@@ -25256,8 +25256,66 @@ int Plater::load_project(wxString const &filename2,
 }
 
 // BBS: save logic
+namespace {
+// Keeps the hidden printer assignments in the written file for the lifetime of the object.
+struct KeepAssignments
+{
+    PartPlateList &list;
+    const bool     previous;
+    KeepAssignments(PartPlateList &l, bool keep) : list(l), previous(l.keep_stored_assignments()) { list.set_keep_stored_assignments(previous || keep); }
+    ~KeepAssignments() { list.set_keep_stored_assignments(previous); }
+};
+} // namespace
+
+int Plater::save_copy_without_assignments()
+{
+    const wxString project = get_project_filename(".3mf");
+    const wxFileName source(project);
+    const wxString name = (project.IsEmpty() ? _L("Untitled") : source.GetName()) + " MakerWorld.3mf";
+    wxString       target;
+    for (;;) {
+        wxFileDialog dlg(this, _L("Save copy without printer assignment"), project.IsEmpty() ? wxString() : source.GetPath(), name,
+                         file_wildcards(FT_3MF), wxFD_SAVE | wxFD_OVERWRITE_PROMPT);
+        if (dlg.ShowModal() != wxID_OK) return wxID_CANCEL;
+        target = dlg.GetPath();
+        if (!target.Lower().EndsWith(".3mf")) target += ".3mf";
+        if (project.IsEmpty() || !wxFileName(target).SameAs(source)) break;
+        // the lock: the project itself is never replaced by the stripped copy
+        MessageDialog(this, _L("This is your project file. The copy needs a different name, otherwise the printer assignment would be lost."),
+                      _L("Save copy without printer assignment"), wxOK | wxICON_WARNING).ShowModal();
+    }
+    if (auto *assemble_canvas = get_assmeble_canvas3D())
+        assemble_canvas->prepare_assembly_steps_for_project_save();
+    if (export_3mf(into_path(target), SaveStrategy::SplitModel | SaveStrategy::ShareMesh) < 0) {
+        MessageDialog(this, _L("Failed to save the project.\nPlease check whether the folder exists online or if other programs open the project file or if there is enough disk space."),
+                      _L("Save copy without printer assignment"), wxOK | wxICON_WARNING).ShowModal();
+        return wxID_CANCEL;
+    }
+    MessageDialog(this, _L("The copy without printer assignment was saved. Your project itself is unchanged and not saved yet."),
+                  _L("Save copy without printer assignment"), wxOK | wxICON_INFORMATION).ShowModal();
+    // Not "saved": when closing, the project must still be asked for.
+    return wxID_CANCEL;
+}
+
 int Plater::save_project(bool saveAs)
 {
+    // bambustudiomulti: the switch is off but plates still have a printer assigned
+    if (!PartPlate::printer_per_plate_enabled() && p->partplate_list.has_stored_assignments()) {
+        MessageDialog dlg(this,
+                          _L("\"Printer per plate\" is switched off, but this project contains printer assignments.\n\n"
+                             "Save project: the assignments stay in your file.\n"
+                             "Copy without assignment: creates a separate file, e.g. for MakerWorld."),
+                          _L("Save project"), wxYES | wxNO | wxCANCEL | wxICON_QUESTION);
+        dlg.SetButtonLabel(wxID_YES, _L("Save project"), true);
+        dlg.SetButtonLabel(wxID_NO, _L("Copy without assignment"));
+        dlg.Layout();
+        dlg.Fit();
+        const int answer = dlg.ShowModal();
+        if (answer == wxID_NO) return save_copy_without_assignments();
+        if (answer != wxID_YES) return wxID_CANCEL;
+    }
+    KeepAssignments keep_assignments(p->partplate_list, true);
+
     //if (up_to_date(false, false)) // should we always save
     //    return;
     auto filename = get_project_filename(".3mf");
@@ -28989,6 +29047,7 @@ int Plater::export_3mf(const boost::filesystem::path& output_path, SaveStrategy 
         return -1;
 
     const bool perf_trace_export = !(strategy & SaveStrategy::Backup);
+    KeepAssignments keep_assignments(p->partplate_list, strategy & SaveStrategy::Backup); // bambustudiomulti: complete crash backup
     PERF_TRACE_IF(perf_trace_export, "export_3mf");
 
     // Serializing the project config can throw (e.g. a non-nullable float option holding a NaN,

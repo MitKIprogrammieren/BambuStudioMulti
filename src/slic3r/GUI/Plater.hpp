@@ -468,6 +468,7 @@ public:
     // BBS: save & backup
     int load_project(wxString const & filename = "", wxString const & originfile = "-");
     int save_project(bool saveAs = false);
+    int save_copy_without_assignments(); // bambustudiomulti: e.g. for MakerWorld, the project stays as it is
     //BBS download project by project id
     void import_model_id(wxString download_info);
     void download_project(const wxString& project_id);

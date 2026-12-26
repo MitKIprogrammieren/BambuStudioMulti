@@ -99,5 +99,5 @@ Das offizielle Bambu Studio ignoriert diese Schlüssel, die Dateien bleiben also
 - Basis: Bambu Studio 2.9.2 (02.09.02.65)
 - Einstellungen mit Bildern: `src/slic3r/GUI/PictureSettingsPanel.*`, Bilder in `resources/images/bilder`. Ein Klick setzt das Originalfeld darunter, es gibt also keine zweite Logik.
 - Umschalter Einfach / Experte statt „Erweitert“
-- Schalter „Drucker pro Platte“ neben „Drucker“: ausgeschaltet verhalten sich die Platten wie im Original, und beim Speichern kommt keine Zuteilung in die 3MF (zum Beispiel für MakerWorld).
+- Schalter „Drucker pro Platte“ neben „Drucker“: ausgeschaltet verhalten sich die Platten wie im Original, aber die Zuteilung bleibt im Projekt. Beim Speichern fragt die App nach: Projekt normal speichern (Zuteilung bleibt) oder eine Kopie ohne Zuteilung anlegen, zum Beispiel für MakerWorld. Die Projektdatei selbst lässt sich nicht mit der Kopie überschreiben.
 - Nach einem Update von Bambu Lab `python3 scripts/moderne-farben.py` ausführen, damit neue Stellen die Akzentfarbe bekommen.

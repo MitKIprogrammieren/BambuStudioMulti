@@ -7615,9 +7615,11 @@ int PartPlateList::store_to_3mf_structure(PlateDataPtrs& plate_data_list, bool w
 		plate_data_item->locked = m_plate_list[i]->m_locked;
 		plate_data_item->plate_index = m_plate_list[i]->m_plate_index;
 		plate_data_item->plate_name  = m_plate_list[i]->get_plate_name();
-		plate_data_item->assigned_dev_id         = m_plate_list[i]->get_assigned_dev_id();
-		plate_data_item->assigned_dev_name       = m_plate_list[i]->get_assigned_dev_name();
-		plate_data_item->assigned_printer_preset = m_plate_list[i]->get_assigned_printer_preset();
+		if (m_keep_stored_assignments || PartPlate::printer_per_plate_enabled()) {
+			plate_data_item->assigned_dev_id         = m_plate_list[i]->m_assigned_dev_id;
+			plate_data_item->assigned_dev_name       = m_plate_list[i]->m_assigned_dev_name;
+			plate_data_item->assigned_printer_preset = m_plate_list[i]->m_assigned_printer_preset;
+		}
 		BOOST_LOG_TRIVIAL(info) << boost::format("plate %1% before load, width %2%, height %3%, size %4%!")
 			%(i+1) %m_plate_list[i]->thumbnail_data.width %m_plate_list[i]->thumbnail_data.height %m_plate_list[i]->thumbnail_data.pixels.size();
 		plate_data_item->plate_thumbnail.load_from(m_plate_list[i]->thumbnail_data);
