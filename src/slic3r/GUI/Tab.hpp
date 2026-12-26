@@ -15,6 +15,7 @@
 //	   Slic3r::GUI::Tab::Preset;
 //	       - Single preset item: name, file is default or external.
 
+#include <wx/weakref.h>
 #include <wx/panel.h>
 #include <wx/notebook.h>
 #include <wx/listbook.h>
@@ -369,6 +370,9 @@ public:
     virtual void    clear_pages();
     virtual void    update_description_lines();
     virtual void    activate_selected_page(std::function<void()> throw_if_canceled);
+    // bambustudiomulti: picture tiles on top of the process settings pages
+    void            update_picture_settings();
+    wxWeakRef<wxWindow> m_picture_settings; // a PictureSettingsPanel, deleted together with its page
 
 	void		OnTreeSelChange(wxCommandEvent& event);
 	void		OnKeyDown(wxKeyEvent& event);

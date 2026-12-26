@@ -2591,9 +2591,12 @@ wxBoxSizer* MainFrame::create_side_tools()
 
                 p->append_button(print_plate_btn);
                 p->append_button(print_all_btn);
-                p->append_button(print_assigned_btn);
+                if (PartPlate::printer_per_plate_enabled())
+                    p->append_button(print_assigned_btn);
+                else
+                    print_assigned_btn->Hide();
                 // bambustudiomulti: one entry per printer, sends the current plate there
-                if (Slic3r::DeviceManager *dev = wxGetApp().getDeviceManager()) {
+                if (Slic3r::DeviceManager *dev = wxGetApp().getDeviceManager(); dev != nullptr && PartPlate::printer_per_plate_enabled()) {
                     for (auto &[dev_id, obj] : dev->get_my_machine_list()) {
                         if (!obj) continue;
                         wxString entry = wxString::Format(_L("Send to %s"), from_u8(obj->get_dev_name()));

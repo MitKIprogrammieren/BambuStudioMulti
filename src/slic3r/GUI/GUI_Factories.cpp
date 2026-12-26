@@ -2628,6 +2628,7 @@ void MenuFactory::append_menu_item_plate_printer(wxMenu *menu)
     const wxString name = _L("Assign printer");
     const int item_id = menu->FindItem(name);
     if (item_id != wxNOT_FOUND) menu->Destroy(item_id);
+    if (!PartPlate::printer_per_plate_enabled()) return;
 
     PartPlate *plate = plater()->get_partplate_list().get_selected_plate();
     if (!plate) return;

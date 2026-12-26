@@ -325,10 +325,16 @@ public:
     void set_plate_name(const std::string &name);
 
     // bambustudiomulti: per-plate printer assignment
-    bool               has_assigned_printer() const { return !m_assigned_dev_id.empty(); }
-    const std::string &get_assigned_dev_id() const { return m_assigned_dev_id; }
-    const std::string &get_assigned_dev_name() const { return m_assigned_dev_name; }
-    const std::string &get_assigned_printer_preset() const { return m_assigned_printer_preset; }
+    // Switched off, every plate behaves (and is saved) like in the original Bambu Studio. The
+    // assignments stay in memory, so switching back on brings them back.
+    static bool        printer_per_plate_enabled();
+    static void        set_printer_per_plate_enabled(bool enable);
+    bool               has_assigned_printer() const { return !get_assigned_dev_id().empty(); }
+    const std::string &get_assigned_dev_id() const { return printer_per_plate_enabled() ? m_assigned_dev_id : no_assignment(); }
+    const std::string &get_assigned_dev_name() const { return printer_per_plate_enabled() ? m_assigned_dev_name : no_assignment(); }
+    const std::string &get_assigned_printer_preset() const { return printer_per_plate_enabled() ? m_assigned_printer_preset : no_assignment(); }
+    static const std::string &no_assignment() { static const std::string empty; return empty; }
+    void               refresh_plate_name() { m_name_change = true; }
     void               set_assigned_printer(const std::string &dev_id, const std::string &dev_name, const std::string &printer_preset);
     void               clear_assigned_printer() { set_assigned_printer("", "", ""); }
     // recompute the area outside the assigned printer's bed for the given plate shape (plate-local)

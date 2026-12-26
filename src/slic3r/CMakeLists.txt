@@ -339,6 +339,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/ParamsDialog.cpp
     GUI/ParamsDialog.hpp
     GUI/ParamsPanel.cpp
+    GUI/PictureSettingsPanel.cpp
+    GUI/PictureSettingsPanel.hpp
     GUI/ParamsPanel.hpp
     GUI/PrintHostDialogs.cpp
     GUI/PrintHostDialogs.hpp

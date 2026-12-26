@@ -93,3 +93,11 @@ Das offizielle Bambu Studio ignoriert diese Schlüssel, die Dateien bleiben also
 | `src/slic3r/GUI/MainFrame.*` | Menüpunkt „An zugewiesene Drucker senden“ |
 | `src/slic3r/GUI/SelectMachine.hpp` | Vorauswahl des Druckers im Druckdialog |
 | `bbl/i18n/de/BambuStudio_de.po` | Deutsche Texte |
+
+## Neue Oberfläche (Zweig `moderne-oberflaeche`)
+
+- Basis: Bambu Studio 2.9.2 (02.09.02.65)
+- Einstellungen mit Bildern: `src/slic3r/GUI/PictureSettingsPanel.*`, Bilder in `resources/images/bilder`. Ein Klick setzt das Originalfeld darunter, es gibt also keine zweite Logik.
+- Umschalter Einfach / Experte statt „Erweitert“
+- Schalter „Drucker pro Platte“ neben „Drucker“: ausgeschaltet verhalten sich die Platten wie im Original, und beim Speichern kommt keine Zuteilung in die 3MF (zum Beispiel für MakerWorld).
+- Nach einem Update von Bambu Lab `python3 scripts/moderne-farben.py` ausführen, damit neue Stellen die Akzentfarbe bekommen.

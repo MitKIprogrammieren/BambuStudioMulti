@@ -2817,7 +2817,7 @@ bool PartPlate::generate_plate_name_texture()
 	int      bed_width      = bed_ext.size()(0);
 	wxString cur_plate_name = from_u8(m_name);
 	// bambustudiomulti: show the assigned printer next to the plate name
-	if (!m_assigned_dev_name.empty()) {
+	if (!get_assigned_dev_name().empty()) {
 		wxString printer_label = wxString::FromUTF8("\u2192 ") + from_u8(m_assigned_dev_name);
 		if (!m_assigned_bed_size.empty())
 			printer_label += wxString::FromUTF8(" \u00b7 ") + from_u8(m_assigned_bed_size);
@@ -2860,6 +2860,14 @@ bool PartPlate::generate_plate_name_texture()
 	return true;
 }
 
+bool PartPlate::printer_per_plate_enabled() { return wxGetApp().app_config->get("printer_per_plate") != "false"; }
+
+void PartPlate::set_printer_per_plate_enabled(bool enable)
+{
+	wxGetApp().app_config->set("printer_per_plate", enable ? "true" : "false");
+	wxGetApp().app_config->save();
+}
+
 void PartPlate::set_assigned_printer(const std::string &dev_id, const std::string &dev_name, const std::string &printer_preset)
 {
 	if (m_assigned_dev_id == dev_id && m_assigned_dev_name == dev_name && m_assigned_printer_preset == printer_preset)
@@ -2879,7 +2887,7 @@ void PartPlate::update_assigned_bed_area(const Pointfs &raw_shape)
 {
 	Pointfs     rects;
 	std::string size_text;
-	if (!m_assigned_printer_preset.empty() && raw_shape.size() >= 3) {
+	if (!get_assigned_printer_preset().empty() && raw_shape.size() >= 3) {
 		const Preset *preset = wxGetApp().preset_bundle->printers.find_preset(m_assigned_printer_preset, false);
 		const ConfigOptionPoints *area = preset ? preset->config.option<ConfigOptionPoints>("printable_area") : nullptr;
 		if (area && area->values.size() >= 3) {

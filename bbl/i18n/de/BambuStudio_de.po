@@ -26436,3 +26436,46 @@ msgstr "Sieh dir die Meldungen in der Vorschau an."
 
 #~ msgid "⌥+Left mouse button"
 #~ msgstr "⌥+Linke Maustaste"
+
+msgid "Simple"
+msgstr "Einfach"
+
+msgid "Light"
+msgstr "Leicht"
+
+msgid "Robust"
+msgstr "Robust"
+
+#, c-format
+msgid "%d lines"
+msgstr "%d Linien"
+
+msgid "Ironed"
+msgstr "Geglättet"
+
+msgid "takes longer"
+msgstr "dauert länger"
+
+msgid "Tree"
+msgstr "Baum"
+
+msgid "Without"
+msgstr "Ohne"
+
+msgid "Bed adhesion"
+msgstr "Haftung am Druckbett"
+
+msgid "Extras"
+msgstr "Extras"
+
+msgid "Not used in spiral vase mode"
+msgstr "im Vasenmodus nicht aktiv"
+
+msgid "Current settings"
+msgstr "So wird gedruckt"
+
+msgid "Printer per plate"
+msgstr "Drucker pro Platte"
+
+msgid "Assign a printer to each plate. Switched off, projects are saved without the assignment, e.g. for MakerWorld."
+msgstr "Teilt jeder Platte einen Drucker zu. Ausgeschaltet werden Projekte ohne diese Zuteilung gespeichert, zum Beispiel für MakerWorld."

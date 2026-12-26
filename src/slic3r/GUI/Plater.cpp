@@ -164,6 +164,7 @@
 #include "Gizmos/GLGizmoSimplify.hpp" // create suggestion notification
 #include "Gizmos/GLGizmoSVG.hpp" // Drop SVG file
 // BBS
+#include "Widgets/SwitchButton.hpp"
 #include "Widgets/ProgressDialog.hpp"
 #include "BBLStatusBar.hpp"
 #include "BitmapCache.hpp"
@@ -4052,6 +4053,24 @@ Sidebar::Sidebar(Plater *parent)
         h_sizer_title->Add(p->m_printer_icon, 0, wxALIGN_CENTRE | wxLEFT | wxRIGHT, em);
         h_sizer_title->Add(p->m_text_printer_settings, 0, wxALIGN_CENTER);
         h_sizer_title->AddStretchSpacer();
+        // bambustudiomulti: small on / off switch; off = plates like in the original, nothing extra in the 3mf
+        {
+            const wxString tip = _L("Assign a printer to each plate. Switched off, projects are saved without the assignment, e.g. for MakerWorld.");
+            auto *label = new Label(p->m_panel_printer_title, Label::Body_12, _L("Printer per plate"));
+            label->SetToolTip(tip);
+            auto *per_plate = new SwitchButton(p->m_panel_printer_title);
+            per_plate->SetValue(PartPlate::printer_per_plate_enabled());
+            per_plate->SetToolTip(tip);
+            per_plate->Bind(wxEVT_TOGGLEBUTTON, [this, per_plate](wxCommandEvent &e) {
+                if (p->plater->is_sending_to_assigned_printers())
+                    per_plate->CallAfter([per_plate]() { per_plate->SetValue(PartPlate::printer_per_plate_enabled()); });
+                else
+                    p->plater->set_printer_per_plate(per_plate->GetValue());
+                e.Skip();
+            });
+            h_sizer_title->Add(label, 0, wxALIGN_CENTER | wxRIGHT, FromDIP(6));
+            h_sizer_title->Add(per_plate, 0, wxALIGN_CENTER | wxRIGHT, FromDIP(12));
+        }
         h_sizer_title->Add(p->m_printer_setting, 0, wxALIGN_CENTER);
         h_sizer_title->Add(15 * em / 10, 0, 0, 0, 0);
         h_sizer_title->SetMinSize(-1, 3 * em);
@@ -28207,6 +28226,25 @@ bool Plater::has_any_assigned_plate() const
 }
 
 bool Plater::is_sending_to_assigned_printers() const { return p->m_assigned_run.active; }
+
+void Plater::set_printer_per_plate(bool enable)
+{
+    if (PartPlate::printer_per_plate_enabled() == enable) return;
+    PartPlate::set_printer_per_plate_enabled(enable);
+    for (PartPlate *plate : p->partplate_list.get_plate_list())
+        if (plate) plate->refresh_plate_name();
+    p->partplate_list.update_assigned_bed_areas();
+    if (p->main_frame) {
+        int &select = p->main_frame->m_print_select;
+        if (!enable && (select == MainFrame::ePrintAssigned || select == MainFrame::ePrintToDevice)) {
+            select = MainFrame::ePrintPlate;
+            p->main_frame->m_print_btn->SetLabel(_L("Print plate"));
+        }
+        p->main_frame->update_slice_print_status(MainFrame::eEventPlateUpdate);
+    }
+    set_plater_dirty(true);
+    set_current_canvas_as_dirty();
+}
 
 void Plater::send_to_assigned_printers()
 {

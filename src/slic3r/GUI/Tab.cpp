@@ -1,6 +1,7 @@
 // #include "libslic3r/GCodeSender.hpp"
 //#include "slic3r/Utils/Serial.hpp"
 #include "Tab.hpp"
+#include "PictureSettingsPanel.hpp"
 #include "SupportComboAdvisor.hpp"
 #include "PresetHints.hpp"
 #include "Widgets/NozzleVariantSwitcher.hpp"
@@ -1120,6 +1121,7 @@ void Tab::update_changed_ui()
     });
     // BBS:
     update_undo_buttons();
+    update_picture_settings();
 }
 
 template<class T>
@@ -1633,6 +1635,7 @@ void Tab::update_visibility()
     for (auto page : m_pages)
         page->update_visibility(m_mode, page.get() == m_active_page);
     rebuild_page_tree();
+    update_picture_settings();
 
     if (m_type == Preset::TYPE_SLA_PRINT)
         update_description_lines();
@@ -1733,6 +1736,7 @@ void Tab::sys_color_changed()
     // update options_groups
     if (m_active_page)
         m_active_page->sys_color_changed();
+    update_picture_settings();
     if (m_variant_switch) m_variant_switch->Rescale();
 
     //BBS: GUI refactor
@@ -7664,6 +7668,18 @@ void Tab::activate_selected_page(std::function<void()> throw_if_canceled)
     update_description_lines();
     toggle_options();
     m_active_page->update_visibility(m_mode, true); // for taggle line
+
+    // bambustudiomulti: process settings (global, object, part) start with picture tiles
+    if (m_type == Preset::TYPE_PRINT || m_type == Preset::TYPE_MODEL) {
+        if (m_picture_settings) m_picture_settings->Destroy();
+        m_picture_settings = new PictureSettingsPanel(m_page_view, this, m_active_page->title());
+        m_active_page->vsizer()->Insert(0, m_picture_settings, 0, wxEXPAND | wxTOP, FromDIP(4));
+    }
+}
+
+void Tab::update_picture_settings()
+{
+    if (m_picture_settings) static_cast<PictureSettingsPanel *>(m_picture_settings.get())->update_from_config();
 }
 
 //BBS: GUI refactor
