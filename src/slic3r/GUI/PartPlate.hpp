@@ -182,6 +182,10 @@ private:
     Vec2d                m_assigned_label_shift{Vec2d::Zero()}; // from the bed of the selected profile to the assigned one
     std::string          m_assigned_bed_size;      // e.g. "256x256"
     GLModel              m_assigned_outside_triangles;
+    // bed and grid of the smaller printer; empty if the plate has the size of the common layout
+    GLModel              m_own_bed_triangles;
+    GLModel              m_own_gridlines;
+    GLModel              m_own_gridlines_bolder;
     GLModel              m_plate_name_icon;
     mutable unsigned int m_plate_name_vbo_id{0};
     GLTexture            m_name_texture;
@@ -769,7 +773,10 @@ private:
     void  calc_heat_soak_lines();
     void  apply_heat_soak_to_plates();
     void  calc_triangles_from_polygon(const ExPolygon &poly, GLModel& render_model);
-    void  calc_gridlines(const ExPolygon &poly, const BoundingBox &pp_bbox);
+    void  calc_gridlines(const ExPolygon &poly, const BoundingBox &pp_bbox, GLModel &lines_model, GLModel &bolder_model);
+    void  calc_own_beds(const ExPolygon &poly);
+    void  render_unselected_plates(bool bottom, bool force_default_color);
+    void  render_gridlines(GLModel &lines_model, GLModel &bolder_model, const ColorRGBA &color);
     void  calc_vertex_for_number(int index, bool one_number, GLModel &gl_model);
 private:
     int                                   m_plate_hover_index{-1};

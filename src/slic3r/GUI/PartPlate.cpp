@@ -3949,7 +3949,8 @@ void PartPlate::render(bool bottom, bool only_body, bool force_background_color,
     // bambustudiomulti: a smaller assigned bed shows no foreign bed texture
     const bool smaller_assigned_bed = !m_assigned_outside_rects.empty();
     // bambustudiomulti: hide the part of the plate outside the assigned printer's bed (drawn in background colour above grid)
-    if (!bottom && !force_background_color && smaller_assigned_bed) {
+    // the other plates draw only their own bed, see PartPlateList::render_unselected_plates
+    if (!bottom && !force_background_color && smaller_assigned_bed && m_selected) {
         const auto& shader = wxGetApp().get_shader("flat");
         wxGetApp().bind_shader(shader);
         shader->set_uniform("view_model_matrix", view_mat * m_partplate_list->m_plate_trans[m_plate_index].get_matrix());
@@ -4910,7 +4911,28 @@ void PartPlateList::calc_triangles_from_polygon(const ExPolygon &poly, GLModel &
     }
 }
 
-void PartPlateList::calc_gridlines(const ExPolygon &poly, const BoundingBox &pp_bbox)
+// bambustudiomulti: a plate with a smaller printer draws only its own bed. Drawing the common one and covering the
+// rest leaves traces of its outline when zoomed out.
+void PartPlateList::calc_own_beds(const ExPolygon &poly)
+{
+    if (poly.contour.empty()) return;
+    const BoundingBox bbox = poly.contour.bounding_box();
+    for (PartPlate *plate : m_plate_list) {
+        plate->m_own_bed_triangles.reset();
+        plate->m_own_gridlines.reset();
+        plate->m_own_gridlines_bolder.reset();
+        if (plate->get_assigned_outside_rects().empty()) continue;
+        const Point max(bbox.max.x() + scale_(plate->m_assigned_label_shift.x()), bbox.max.y() + scale_(plate->m_assigned_label_shift.y()));
+        ExPolygon   rect;
+        rect.contour.points = {bbox.min, Point(max.x(), bbox.min.y()), max, Point(bbox.min.x(), max.y())};
+        const ExPolygons own = intersection_ex(ExPolygons{poly}, ExPolygons{rect});
+        if (own.empty()) continue;
+        calc_triangles_from_polygon(own.front(), plate->m_own_bed_triangles);
+        calc_gridlines(own.front(), BoundingBox(bbox.min, max), plate->m_own_gridlines, plate->m_own_gridlines_bolder);
+    }
+}
+
+void PartPlateList::calc_gridlines(const ExPolygon &poly, const BoundingBox &pp_bbox, GLModel &lines_model, GLModel &bolder_model)
 {
     Polylines axes_lines, axes_lines_bolder;
     int       count = 0;
@@ -4947,11 +4969,11 @@ void PartPlateList::calc_gridlines(const ExPolygon &poly, const BoundingBox &pp_
     Lines contour_lines = to_lines(poly);
     std::copy(contour_lines.begin(), contour_lines.end(), std::back_inserter(gridlines));
 
-    m_gridlines.reset();
-    if (!m_gridlines.init_model_from_lines(gridlines, GROUND_Z))
+    lines_model.reset();
+    if (!lines_model.init_model_from_lines(gridlines, GROUND_Z))
 		BOOST_LOG_TRIVIAL(error) << "Unable to create bed grid lines\n";
-    m_gridlines_bolder.reset();
-    if (!m_gridlines_bolder.init_model_from_lines(gridlines_bolder, GROUND_Z))
+    bolder_model.reset();
+    if (!bolder_model.init_model_from_lines(gridlines_bolder, GROUND_Z))
 		BOOST_LOG_TRIVIAL(error) << "Unable to create bed grid lines\n";
 }
 
@@ -6893,7 +6915,10 @@ void PartPlateList::render_instance(bool bottom, bool only_current, bool only_bo
            wxGetApp().unbind_shader();
        }
        if (!only_current) {
-           if (enable_multi_instance) {
+           if (PartPlate::printer_per_plate_enabled()) {
+               render_unselected_plates(bottom, force_background_color);
+           }
+           else if (enable_multi_instance) {
                 const auto& shader = wxGetApp().get_shader("flat_instance");
                 wxGetApp().bind_shader(shader);
                 auto res = shader->set_uniform("view_matrix", view_mat);
@@ -6929,22 +6954,61 @@ void PartPlateList::render_instance(bool bottom, bool only_current, bool only_bo
 
 void PartPlateList::render_grid(bool bottom)
 {
-	const auto& p_ogl_manager = wxGetApp().get_opengl_manager();
-    // glsafe(::glEnable(GL_MULTISAMPLE));
-    // draw grid
-	p_ogl_manager->set_line_width(1.0f * m_scale_factor);
     ColorRGBA color;
     if (bottom)
         color = PartPlate::LINE_BOTTOM_COLOR;
     else {
         color = m_is_dark ? PartPlate::LINE_TOP_SEL_DARK_COLOR : PartPlate::LINE_TOP_SEL_COLOR;
     }
-    m_gridlines.set_color(color);
-    m_gridlines.render_geometry();
+    PartPlate *plate = m_current_plate >= 0 && m_current_plate < int(m_plate_list.size()) ? m_plate_list[m_current_plate] : nullptr;
+    if (plate != nullptr && plate->m_own_gridlines.is_initialized())
+        render_gridlines(plate->m_own_gridlines, plate->m_own_gridlines_bolder, color);
+    else
+        render_gridlines(m_gridlines, m_gridlines_bolder, color);
+}
 
+void PartPlateList::render_gridlines(GLModel &lines_model, GLModel &bolder_model, const ColorRGBA &color)
+{
+    const auto &p_ogl_manager = wxGetApp().get_opengl_manager();
+    p_ogl_manager->set_line_width(1.0f * m_scale_factor);
+    lines_model.set_color(color);
+    lines_model.render_geometry();
     p_ogl_manager->set_line_width(2.0f * m_scale_factor);
-    m_gridlines_bolder.set_color(color);
-    m_gridlines_bolder.render_geometry();
+    bolder_model.set_color(color);
+    bolder_model.render_geometry();
+}
+
+// bambustudiomulti: with a printer per plate every plate can look different
+void PartPlateList::render_unselected_plates(bool bottom, bool force_default_color)
+{
+    const Camera &   camera   = wxGetApp().plater()->get_camera();
+    const Transform3d view_mat = camera.get_view_matrix();
+    const auto &     shader   = wxGetApp().get_shader("flat");
+    wxGetApp().bind_shader(shader);
+    shader->set_uniform("projection_matrix", camera.get_projection_matrix());
+
+    const ColorRGBA   background = force_default_color ? PartPlate::DEFAULT_COLOR : (m_is_dark ? PartPlate::UNSELECT_DARK_COLOR : PartPlate::UNSELECT_COLOR);
+    const ColorRGBA   lines      = bottom ? PartPlate::LINE_BOTTOM_COLOR : (m_is_dark ? PartPlate::LINE_TOP_DARK_COLOR : PartPlate::LINE_TOP_COLOR);
+    const std::string current    = m_current_plate >= 0 && m_current_plate < int(m_plate_list.size()) ? m_plate_list[m_current_plate]->get_assigned_printer_preset() : std::string();
+    for (size_t i = 0; i < m_plate_list.size() && i < m_plate_trans.size(); ++i) {
+        if (int(i) == m_current_plate) continue;
+        PartPlate *plate = m_plate_list[i];
+        const bool own   = plate->m_own_bed_triangles.is_initialized() && plate->m_own_gridlines.is_initialized();
+        shader->set_uniform("view_model_matrix", view_mat * m_plate_trans[i].get_matrix());
+        if (!bottom) {
+            GLModel &bed = own ? plate->m_own_bed_triangles : m_triangles;
+            bed.set_color(background);
+            bed.render_geometry();
+            // the excluded area belongs to the selected profile, other printers do not have it
+            if (plate->get_assigned_printer_preset().empty() || plate->get_assigned_printer_preset() == current)
+                render_unselected_exclude_area(force_default_color);
+        }
+        if (own)
+            render_gridlines(plate->m_own_gridlines, plate->m_own_gridlines_bolder, lines);
+        else
+            render_gridlines(m_gridlines, m_gridlines_bolder, lines);
+    }
+    wxGetApp().unbind_shader();
 }
 
 void PartPlateList::render_instance_grid(bool bottom)
@@ -7261,7 +7325,8 @@ bool PartPlateList::set_shapes(const Pointfs              &shape,
         calc_heat_soak_lines();
 
         const BoundingBox &pp_bbox = poly.contour.bounding_box();
-        calc_gridlines(poly, pp_bbox);
+        calc_gridlines(poly, pp_bbox, m_gridlines, m_gridlines_bolder);
+        calc_own_beds(poly);
 
         // calc_vertex_for_icons(4, m_del_icon);
         calc_vertex_for_icons(0, m_del_icon);
