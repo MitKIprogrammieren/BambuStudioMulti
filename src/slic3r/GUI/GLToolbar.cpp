@@ -692,6 +692,8 @@ int GLToolbar::get_item_id(const std::string& name) const
 std::string GLToolbar::get_tooltip() const
 {
     std::string tooltip;
+    if (m_hidden) // the tool rail has its own
+        return tooltip;
 
     for (const auto& item : m_items)
     {

@@ -357,7 +357,12 @@ void ToolRail::on_paint(wxPaintEvent &)
         gc->SetFont(Label::Body_11, c);
         double tw = 0, th = 0;
         gc->GetTextExtent(label, &tw, &th);
-        while (tw > r.width && label.length() > 2) {
+        const double room = r.width + FromDIP(6); // up to the edge of the card
+        if (tw > room) {
+            gc->SetFont(Label::Body_10, c);
+            gc->GetTextExtent(label, &tw, &th);
+        }
+        while (tw > room && label.length() > 2) {
             label = label.Left(label.length() - 2) + wxString::FromUTF8("\u2026");
             gc->GetTextExtent(label, &tw, &th);
         }

@@ -10613,6 +10613,9 @@ void GLCanvas3D::_render_return_toolbar()
         return;
     if (is_assembly_play_or_export_mode())
         return;
+    // Next to the tool rail it would cover the window of the tool; there a second click on the tool closes it.
+    if (m_canvas_type == ECanvasType::CanvasView3D && get_main_toolbar() && get_main_toolbar()->is_hidden())
+        return;
     if (m_assembly_steps)
         m_assembly_steps->set_assembly_overlay_rect(AssemblyStepsUtils::AssemblyOverlayRect::ReturnToolbar, ImVec2(0, 0), ImVec2(0, 0));
 

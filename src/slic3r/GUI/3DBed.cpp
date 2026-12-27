@@ -698,8 +698,10 @@ void Bed3D::render_model() const
     const std::string override_file = bsm_current_plate_bed_model();
     if (!override_file.empty()) {
         GLModel *override_model = const_cast<GLModel *>(&m_plate_override_model);
-        if (override_model->get_filename() != override_file && override_model->init_from_file(override_file))
-            override_model->set_color(-1, m_is_dark ? DEFAULT_MODEL_COLOR_DARK : DEFAULT_MODEL_COLOR);
+        if (override_model->get_filename() != override_file) {
+            override_model->reset(); // a loaded model keeps its old geometry otherwise
+            override_model->init_from_file(override_file);
+        }
         if (override_model->get_filename() == override_file) {
             override_model->set_color(-1, m_is_dark ? DEFAULT_MODEL_COLOR_DARK : DEFAULT_MODEL_COLOR);
             model        = override_model;

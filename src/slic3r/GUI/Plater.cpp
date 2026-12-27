@@ -1104,6 +1104,9 @@ struct Sidebar::priv
     ScalableButton* m_printer_setting = nullptr;
     wxStaticText *  m_text_printer_settings = nullptr;
     wxPanel* m_panel_printer_content = nullptr;
+    std::function<void()> toggle_filaments;
+    bool filaments_folded_for_details = false;
+    void make_room_for_settings();
 
     ObjectList          *m_object_list{ nullptr };
     ObjectSettings      *object_settings{ nullptr };
@@ -1315,7 +1318,14 @@ void Sidebar::priv::layout_printer(bool isBBL, NozzleLayout layout)
         hsizer_printer->Add(btn_sync_printer, 0, wxLEFT | wxEXPAND, FromDIP(4));
         if (printer_pictures == nullptr) {
             printer_pictures                    = new PrinterPicturePanel(m_panel_printer_content);
-            printer_pictures->on_details_change = [this]() { refresh_printer_details(); };
+            printer_pictures->on_details_change = [this]() {
+                refresh_printer_details();
+                make_room_for_settings();
+            };
+            scrolled->Bind(wxEVT_SIZE, [this](wxSizeEvent &evt) {
+                evt.Skip();
+                scrolled->CallAfter([this]() { make_room_for_settings(); });
+            });
         }
         vsizer_printer->Add(printer_pictures, 0, wxEXPAND | wxTOP, FromDIP(4));
         vsizer_printer->Add(hsizer_printer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(4));
@@ -1455,6 +1465,22 @@ std::vector<FilamentTilePanel::Tile> Sidebar::priv::collect_filament_tiles() con
         tiles.push_back(std::move(tile));
     }
     return tiles;
+}
+
+// The open printer details leave hardly any room for the settings on a small screen: fold the filaments meanwhile.
+void Sidebar::priv::make_room_for_settings()
+{
+    if (m_filament_area_wrapper == nullptr || !toggle_filaments || !scrolled->IsShownOnScreen()) return;
+    const bool open = printer_pictures != nullptr && printer_pictures->has_printers() && printer_pictures->details_open();
+    if (!open) {
+        if (filaments_folded_for_details && !m_filament_area_wrapper->IsShown()) toggle_filaments();
+        filaments_folded_for_details = false;
+    } else if (!filaments_folded_for_details && m_filament_area_wrapper->IsShown()) {
+        const int room = scrolled->GetClientSize().y - m_filament_area_wrapper->GetRect().GetBottom();
+        if (room >= scrolled->FromDIP(330)) return;
+        filaments_folded_for_details = true; // only once, so that the user can unfold them again
+        toggle_filaments();
+    }
 }
 
 void Sidebar::priv::refresh_printer_details()
@@ -4539,6 +4565,7 @@ Sidebar::Sidebar(Plater *parent)
         }
         m_scrolled_sizer->Layout();
     };
+    p->toggle_filaments = toggle_filament_content;
     // The second click of a quick double click arrives as wxEVT_LEFT_DCLICK on MSW; handle it too so no click is dropped.
     for (auto evt : {wxEVT_LEFT_DOWN, wxEVT_LEFT_DCLICK})
         p->m_panel_filament_title->Bind(evt, [this, toggle_filament_content](wxMouseEvent &e) {
@@ -29375,8 +29402,10 @@ void Plater::export_step(bool selection_only)
 
     std::vector<std::pair<const ModelObject *, int>> parts; // instance -1: all
     if (selection_only) {
-        for (const auto &[object, instance] : p->get_selection().get_selected_object_instances())
-            if (object >= 0 && object < int(p->model.objects.size())) parts.emplace_back(p->model.objects[object], instance);
+        // get_selected_object_instances() is empty for a single object
+        for (const auto &[object, instances] : p->get_selection().get_content())
+            if (object >= 0 && object < int(p->model.objects.size()))
+                for (int instance : instances) parts.emplace_back(p->model.objects[object], instance);
     } else
         for (const ModelObject *object : p->model.objects) parts.emplace_back(object, -1);
     if (parts.empty()) return;
