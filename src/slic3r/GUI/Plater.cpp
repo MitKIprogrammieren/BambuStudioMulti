@@ -25083,6 +25083,44 @@ bool Plater::try_sync_preset_with_connected_printer(int& nozzle_diameter)
 }
 
 // BBS: FIXME, missing resotre logic
+// bambustudiomulti: what a project file brings along when it is opened
+enum class ProjectContent { Full, GeometryOnly, Ask };
+
+// Projects saved or deliberately opened with their settings on this computer, by path.
+static const char *OWN_PROJECTS = "own_projects";
+
+static std::string own_project_key(const fs::path &path) { return into_u8(from_path(path.lexically_normal())); }
+
+static void remember_own_project(const fs::path &path)
+{
+    wxGetApp().app_config->set(OWN_PROJECTS, own_project_key(path), "true");
+}
+
+static ProjectContent project_content(const fs::path &path)
+{
+    const std::string name = path.string();
+    if (!boost::algorithm::iends_with(name, ".3mf") || boost::algorithm::iends_with(name, ".gcode.3mf") ||
+        !wxGetApp().app_config->get_bool("foreign_3mf_geometry_only"))
+        return ProjectContent::Full;
+    const std::string key = own_project_key(path);
+    if (wxGetApp().app_config->get(OWN_PROJECTS, key) == "true") return ProjectContent::Full;
+    // Used before this version started to remember own projects: it may be one, so never drop its settings silently.
+    for (const std::string &recent : wxGetApp().app_config->get_recent_projects())
+        if (own_project_key(into_path(from_u8(recent))) == key) return ProjectContent::Ask;
+    return ProjectContent::GeometryOnly;
+}
+
+// Resolves Ask with the known "open as project / geometry only" dialog. False: cancelled.
+static bool ask_project_content(const fs::path &path, ProjectContent &content);
+
+int Plater::open_project_with_settings()
+{
+    m_open_full_project = true;
+    const int result    = load_project();
+    m_open_full_project = false;
+    return result;
+}
+
 int Plater::load_project(wxString const &filename2,
     wxString const& originfile)
 {
@@ -25101,8 +25139,18 @@ int Plater::load_project(wxString const &filename2,
     BOOST_LOG_TRIVIAL(info) << "filename is: " << PathSanitizer::sanitize(filename2.ToUTF8().data())
                             << "and originfile is: " << PathSanitizer::sanitize(originfile.ToUTF8().data());
     auto filename = filename2;
-    auto check = [&filename, this] (bool yes_or_no) {
-        if (!yes_or_no && !wxGetApp().check_and_save_current_preset_changes(_L("Load project"),
+    const bool open_full = m_open_full_project || originfile != "-"; // restored and silent loads are never reduced
+    ProjectContent content = ProjectContent::Full;
+    auto check = [&filename, &content, open_full, this] (bool yes_or_no) {
+        // Decided first: geometry leaves the presets alone, so there is no need to ask about their changes.
+        auto decide = [&]() {
+            if (open_full || filename.empty()) return true;
+            content = project_content(into_path(filename));
+            return content != ProjectContent::Ask || ask_project_content(into_path(filename), content);
+        };
+        const bool known = !filename.empty();
+        if (known && !decide()) return false;
+        if (!yes_or_no && content != ProjectContent::GeometryOnly && !wxGetApp().check_and_save_current_preset_changes(_L("Load project"),
                 _L("Some presets are modified.")))
             return false;
         if (filename.empty()) {
@@ -25117,6 +25165,7 @@ int Plater::load_project(wxString const &filename2,
                 filename.clear();
             }
         }
+        if (!known && !decide()) return false;
         return !filename.empty();
     };
 
@@ -25163,7 +25212,10 @@ int Plater::load_project(wxString const &filename2,
     }
     bool load_restore = strategy & LoadStrategy::Restore;
     // A non-Bambu 3MF has no project to open: start an empty project and import it as a model.
-    const bool import_as_model = !load_restore && boost::algorithm::iends_with(path.string(), ".3mf") && !is_bbs_project_3mf(path.string());
+    const bool standard_3mf = !load_restore && boost::algorithm::iends_with(path.string(), ".3mf") && !is_bbs_project_3mf(path.string());
+    // The same for projects of others, so that they do not replace the own printer, filament and process presets.
+    const bool import_as_model = standard_3mf || content == ProjectContent::GeometryOnly;
+    if (!import_as_model && m_open_full_project) remember_own_project(path);
     if (import_as_model)
         strategy = LoadStrategy::LoadModel;
     m_syncing_printer_after_load = !import_as_model && !wxGetApp().app_config->get_bool("skip_printer_check_on_3mf_load");
@@ -25295,6 +25347,7 @@ int Plater::save_copy_without_assignments()
                       _L("Save copy without printer assignment"), wxOK | wxICON_WARNING).ShowModal();
         return wxID_CANCEL;
     }
+    remember_own_project(into_path(target));
     MessageDialog(this, _L("The copy without printer assignment was saved. Your project itself is unchanged and not saved yet."),
                   _L("Save copy without printer assignment"), wxOK | wxICON_INFORMATION).ShowModal();
     // Not "saved": when closing, the project must still be asked for.
@@ -25353,6 +25406,7 @@ int Plater::save_project(bool saveAs)
     Slic3r::remove_backup(model(), false);
 
     p->set_project_filename(filename);
+    remember_own_project(into_path(filename));
     BOOST_LOG_TRIVIAL(trace) << "call set_project_filename: " << filename;
 
     up_to_date(true, false);
@@ -27345,6 +27399,15 @@ void Plater::statistics_burial_data_form_mw()
     statistics_burial_data_once(j.dump());
 }
 
+static bool ask_project_content(const fs::path &path, ProjectContent &content)
+{
+    ProjectDropDialog dlg(encode_path(path.filename().string().c_str()));
+    if (dlg.ShowModal() != wxID_OK) return false;
+    content = dlg.get_action() == static_cast<int>(LoadType::LoadGeometry) ? ProjectContent::GeometryOnly : ProjectContent::Full;
+    if (content == ProjectContent::Full) remember_own_project(path);
+    return true;
+}
+
 bool Plater::open_3mf_file(const fs::path &file_path)
 {
     std::string filename = encode_path(file_path.filename().string().c_str());
@@ -27356,6 +27419,9 @@ bool Plater::open_3mf_file(const fs::path &file_path)
     // Standard 3mf: import geometry only, skip the project dialog.
     if (!is_bbs_project_3mf(file_path.string())) {
         load_type = LoadType::LoadGeometry;
+    } else if (!model().objects.empty() && project_content(file_path) == ProjectContent::GeometryOnly) {
+        load_type = LoadType::LoadGeometry;
+        wxGetApp().mainframe->select_tab(MainFrame::tp3DEditor);
     } else if (!model().objects.empty()) {
         bool show_drop_project_dialog = true;
         if (show_drop_project_dialog) {
@@ -27378,8 +27444,12 @@ bool Plater::open_3mf_file(const fs::path &file_path)
 
     switch (load_type) {
         case LoadType::OpenProject: {
-            if (wxGetApp().can_load_project())
+            if (wxGetApp().can_load_project()) {
+                // with objects on the plate the dialog above has just been answered with "Open as project"
+                m_open_full_project = !model().objects.empty();
                 load_project(from_path(file_path));
+                m_open_full_project = false;
+            }
             break;
         }
         case LoadType::LoadGeometry: {

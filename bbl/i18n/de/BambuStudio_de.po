@@ -26509,3 +26509,15 @@ msgstr "Deckschichten"
 
 msgid "Bottom layers"
 msgstr "Bodenschichten"
+
+msgid "Open Project with Settings"
+msgstr "Projekt mit Einstellungen öffnen"
+
+msgid "Also takes over printer, filament and process settings from the file"
+msgstr "Übernimmt auch Drucker, Filament und Prozess-Einstellungen aus der Datei"
+
+msgid "Load only the geometry of other people's projects"
+msgstr "Von fremden Projekten nur die Geometrie laden"
+
+msgid "Printer, filament and process settings stay as they are. Projects you saved yourself always open completely."
+msgstr "Drucker, Filament und Prozess-Einstellungen bleiben, wie sie sind. Selbst gespeicherte Projekte öffnen immer komplett."

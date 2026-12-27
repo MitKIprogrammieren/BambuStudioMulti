@@ -468,6 +468,7 @@ public:
     // BBS: save & backup
     int load_project(wxString const & filename = "", wxString const & originfile = "-");
     int save_project(bool saveAs = false);
+    int open_project_with_settings(); // bambustudiomulti: ignores "geometry only" for this one file
     int save_copy_without_assignments(); // bambustudiomulti: e.g. for MakerWorld, the project stays as it is
     //BBS download project by project id
     void import_model_id(wxString download_info);
@@ -1191,6 +1192,7 @@ private:
 
     wxString m_last_loaded_gcode;
     //BBS: add only gcode mode
+    bool m_open_full_project { false }; // set while the user explicitly opens a project with its settings
     bool m_only_gcode { false };//just for .gcode file not for .gcode.3mf
     bool m_exported_file { false };
     bool skip_thumbnail_invalid { false };

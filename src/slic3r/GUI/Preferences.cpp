@@ -1755,6 +1755,9 @@ wxWindow *PreferencesDialog::create_other_tab()
     auto item_skip_printer_check = create_item_checkbox(_L("Don't check printer information when loading 3MF"), scrolled,
                                                         _L("No prompt to migrate the preset when the loaded 3MF does not match the connected printer"), 50,
                                                         "skip_printer_check_on_3mf_load");
+    auto item_geometry_only = create_item_checkbox(_L("Load only the geometry of other people's projects"), scrolled,
+                                                   _L("Printer, filament and process settings stay as they are. Projects you saved yourself always open completely."), 50,
+                                                   "foreign_3mf_geometry_only");
     std::vector<wxString>    backup_labels = {_L("10 seconds"), _L("20 seconds"), _L("30 seconds"), _L("1 minute"), _L("2 minutes"),
                                               _L("5 minutes"),  _L("10 minutes"), _L("30 minutes"), _L("never")};
     std::vector<std::string> backup_values = {"10", "20", "30", "60", "120", "300", "600", "1800", "0"};
@@ -1772,6 +1775,7 @@ wxWindow *PreferencesDialog::create_other_tab()
 
     sizer->Add(wrap_option_row(scrolled, item_max_recent_count), flags);
     sizer->Add(wrap_option_row(scrolled, item_auto_backup), flags);
+    sizer->Add(wrap_option_row(scrolled, item_geometry_only), flags);
     sizer->Add(wrap_option_row(scrolled, item_gcodes_warning), flags);
     sizer->Add(wrap_option_row(scrolled, item_skip_printer_check), flags);
 

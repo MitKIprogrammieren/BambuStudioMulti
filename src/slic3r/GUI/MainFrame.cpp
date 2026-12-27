@@ -3246,6 +3246,9 @@ void MainFrame::init_menubar_as_editor()
             [this](wxCommandEvent&) { if (m_plater) m_plater->load_project(); }, "", nullptr,
             [this](){return can_open_project(); }, this);
 #endif
+        append_menu_item(fileMenu, wxID_ANY, _L("Open Project with Settings") + dots, _L("Also takes over printer, filament and process settings from the file"),
+            [this](wxCommandEvent&) { if (m_plater) m_plater->open_project_with_settings(); }, "", nullptr,
+            [this](){return can_open_project(); }, this);
 
         // Recent Project
         wxMenu* recent_projects_menu = new wxMenu();
