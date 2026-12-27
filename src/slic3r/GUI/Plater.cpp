@@ -11570,6 +11570,8 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
         // in the config and re-applied when the app is opened again.
         this->sidebar->Bind(wxEVT_IDLE, [&sidebar, this](wxIdleEvent &e) {
             if (sidebar.IsShown() && sidebar.IsDocked() && sidebar.rect.GetWidth() > 0) { sidebar.BestSize(sidebar.rect.GetWidth(), sidebar.best_size.GetHeight()); }
+            // the tools are opposite the settings, also after loading a layout or moving the sidebar by hand
+            if (!sidebar.IsFloating() && view3D != nullptr) view3D->set_tools_on_right(sidebar.dock_direction == wxAUI_DOCK_LEFT);
             e.Skip();
         });
 
@@ -27769,6 +27771,23 @@ bool Plater::is_sidebar_collapsed() const { return p->sidebar_layout.is_collapse
 void Plater::collapse_sidebar(bool show) { p->collapse_sidebar(show); }
 Sidebar::DockingState Plater::get_sidebar_docking_state() const { return p->get_sidebar_docking_state(); }
 void                  Plater::reset_window_layout(int width) { p->reset_window_layout(width); }
+
+void Plater::swap_sides()
+{
+    auto &pane = p->m_aui_mgr.GetPane(p->sidebar);
+    if (!pane.IsOk() || pane.IsFloating()) return;
+    if (pane.dock_direction == wxAUI_DOCK_RIGHT)
+        pane.Left();
+    else
+        pane.Right();
+    p->view3D->set_tools_on_right(pane.dock_direction == wxAUI_DOCK_LEFT);
+    p->collapse_toolbar.set_icon_dirty();
+    p->update_sidebar(true);
+    // like the original when closing a project, but at once: the choice survives a crash
+    wxGetApp().app_config->set("window_layout_modern", p->m_aui_mgr.SavePerspective().utf8_string());
+    wxGetApp().app_config->save();
+    set_current_canvas_as_dirty();
+}
 //BBS
 void Plater::select_curr_plate_all() { p->select_curr_plate_all(); }
 void Plater::remove_curr_plate_all() { p->remove_curr_plate_all(); }

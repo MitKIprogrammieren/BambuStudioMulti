@@ -82,6 +82,21 @@ View3D::~View3D()
     delete m_canvas_widget;
 }
 
+void View3D::set_tools_on_right(bool right)
+{
+    if (m_tool_rail == nullptr || right == m_tools_on_right) return;
+    m_tools_on_right = right;
+    wxSizer *sizer   = GetSizer();
+    sizer->Detach(m_tool_rail);
+    if (right)
+        sizer->Add(m_tool_rail, 0, wxEXPAND, 0);
+    else
+        sizer->Insert(0, m_tool_rail, 0, wxEXPAND, 0);
+    if (const auto &toolbar = m_canvas->get_tool_bar()) toolbar->set_windows_on_right(right);
+    Layout();
+    m_canvas->set_as_dirty();
+}
+
 bool View3D::init(wxWindow* parent, Bed3D& bed, Model* model, DynamicPrintConfig* config, BackgroundSlicingProcess* process)
 {
     if (!Create(parent, wxID_ANY, wxDefaultPosition, wxDefaultSize, 0 /* disable wxTAB_TRAVERSAL */))
@@ -142,6 +157,8 @@ bool View3D::init(wxWindow* parent, Bed3D& bed, Model* model, DynamicPrintConfig
         });
 
     wxBoxSizer* main_sizer = new wxBoxSizer(wxHORIZONTAL);
+    m_tool_rail         = rail;
+    rail->on_swap_sides = []() { wxGetApp().plater()->swap_sides(); };
     main_sizer->Add(rail, 0, wxEXPAND, 0);
     main_sizer->Add(m_canvas_widget, 1, wxALL | wxEXPAND, 0);
 

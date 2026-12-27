@@ -7707,7 +7707,10 @@ bool GLCanvas3D::_render_arrange_menu(float left, float toolbar_height)
 #if BBS_TOOLBAR_ON_TOP
     float zoom = (float)get_active_camera().get_zoom();
     const float x = 0.5 * canvas_w + left * zoom;
-    imgui->set_next_window_pos(x, toolbar_height, ImGuiCond_Always, 0.0f, 0.0f);
+    if (get_main_toolbar()->windows_on_right()) // tools on the right side
+        imgui->set_next_window_pos(canvas_w - toolbar_height, toolbar_height, ImGuiCond_Always, 1.0f, 0.0f);
+    else
+        imgui->set_next_window_pos(x, toolbar_height, ImGuiCond_Always, 0.0f, 0.0f);
 
 #else
     float main_toolbar_width = 0.0f;
@@ -10818,6 +10821,14 @@ void GLCanvas3D::_render_collapse_toolbar() const
     GLToolbar& collapse_toolbar = wxGetApp().plater()->get_collapse_toolbar();
 
     const auto& t_camera = get_active_camera();
+    // bambustudiomulti: the arrow sits at the edge the sidebar is docked to
+    if (sidebar_docking_dir == Sidebar::Right) {
+        const float inv_zoom = (float)t_camera.get_inv_zoom();
+        const auto &viewport = t_camera.get_viewport();
+        collapse_toolbar.set_position_mode(ToolbarLayout::EPositionMode::Custom);
+        collapse_toolbar.set_position(0.5f * (float)viewport[3] * inv_zoom, (0.5f * (float)viewport[2] - collapse_toolbar.get_width()) * inv_zoom);
+    } else
+        collapse_toolbar.set_position_mode(ToolbarLayout::EPositionMode::TopLeft);
     collapse_toolbar.render(t_camera);
 }
 

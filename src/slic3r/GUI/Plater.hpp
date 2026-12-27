@@ -586,6 +586,7 @@ public:
     void collapse_sidebar(bool show);
     Sidebar::DockingState get_sidebar_docking_state() const;
     void                  reset_window_layout(int width = -1);
+    void                  swap_sides(); // bambustudiomulti: settings left and tools right, or the other way round
     // Called after the Preferences dialog is closed and the program settings are saved.
     // Update the UI based on the current preferences.
     void update_ui_from_settings();

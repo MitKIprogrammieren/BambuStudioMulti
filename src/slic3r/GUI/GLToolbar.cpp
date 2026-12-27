@@ -1024,11 +1024,12 @@ void GLToolbar::render(const Camera& t_camera)
         return;
 
     if (m_hidden) {
-        // the windows of the tools open at the top left, next to the tool rail
+        // the windows of the tools open at the top, next to the tool rail; at the right edge they keep themselves inside
         const float inv_zoom = (float)t_camera.get_inv_zoom();
         const auto &viewport = t_camera.get_viewport();
         const float size     = m_layout.icons_size * m_layout.scale * inv_zoom;
-        const float left     = -0.5f * (float)viewport[2] * inv_zoom + 0.25f * size, top = 0.5f * (float)viewport[3] * inv_zoom;
+        const float left     = m_windows_on_right ? 0.5f * (float)viewport[2] * inv_zoom - 1.25f * size : -0.5f * (float)viewport[2] * inv_zoom + 0.25f * size;
+        const float top = 0.5f * (float)viewport[3] * inv_zoom;
         const float margin   = 0.25f * m_layout.icons_size * m_layout.scale;
         for (const auto &item : m_items) {
             if (!item || item->is_separator()) continue;

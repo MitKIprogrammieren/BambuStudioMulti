@@ -26587,3 +26587,9 @@ msgstr "Ausrichten"
 
 msgid "Combine bodies"
 msgstr "Verrechnen"
+
+msgid "Swap sides"
+msgstr "Seiten tauschen"
+
+msgid "Settings and tools change places"
+msgstr "Einstellungen und Werkzeuge tauschen die Plätze"

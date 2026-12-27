@@ -3705,6 +3705,11 @@ void MainFrame::init_menubar_as_editor()
             [this](wxCommandEvent &) { m_plater->reset_window_layout(); }, "", this,
             [this]() { return (m_tabpanel->GetSelection() == TabPosition::tp3DEditor || m_tabpanel->GetSelection() == TabPosition::tpPreview) && m_plater->is_sidebar_enabled(); },
             this);
+        append_menu_item(
+            viewMenu, wxID_ANY, _L("Swap sides"), _L("Settings and tools change places"),
+            [this](wxCommandEvent &) { m_plater->swap_sides(); }, "", this,
+            [this]() { return m_tabpanel->GetSelection() == TabPosition::tp3DEditor && m_plater->is_sidebar_enabled() && !m_plater->is_sidebar_collapsed(); },
+            this);
         viewMenu->AppendSeparator();
         auto curr_plate_is_by_object = [this]() {
             PartPlate *plate = m_plater->get_partplate_list().get_curr_plate();

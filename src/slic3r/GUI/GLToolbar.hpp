@@ -393,6 +393,8 @@ public:
     // active tools are left. Takes no space and no mouse.
     void set_hidden(bool hidden) { m_hidden = hidden; }
     bool is_hidden() const { return m_hidden; }
+    void set_windows_on_right(bool right) { m_windows_on_right = right; }
+    bool windows_on_right() const { return m_hidden && m_windows_on_right; }
 
     float get_icons_size() const;
     float get_width() const;
@@ -495,6 +497,7 @@ private:
     mutable GLTexture m_icons_texture;
     bool m_enabled{ false };
     bool m_hidden{ false };
+    bool m_windows_on_right{ false };
     GLToolbar::EType m_type{ GLToolbar::EType::Normal };
     std::string m_name{};
     std::vector<std::shared_ptr<GLToolbarItem>> m_items;

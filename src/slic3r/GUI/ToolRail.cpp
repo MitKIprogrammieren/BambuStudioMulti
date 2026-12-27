@@ -237,7 +237,7 @@ void ToolRail::click(int index)
 void ToolRail::show_more()
 {
     wxMenu    menu, *to_rail = new wxMenu();
-    const int count = int(m_tools.size()), base = wxWindow::NewControlId(2 * count + 1);
+    const int count = int(m_tools.size()), base = wxWindow::NewControlId(2 * count + 2);
     for (int i = 0; i < count; ++i) {
         const Tool &tool = m_tools[i];
         if (!tool.state.available || !tool.rect.IsEmpty()) continue;
@@ -253,8 +253,13 @@ void ToolRail::show_more()
     else
         delete to_rail;
     menu.Append(base + 2 * count, _L("Restore default order"));
+    if (on_swap_sides) menu.Append(base + 2 * count + 1, _L("Swap sides"));
 
     const int id = GetPopupMenuSelectionFromUser(menu, m_more_rect.GetRight() + FromDIP(6), m_more_rect.y) - base;
+    if (id == 2 * count + 1) {
+        if (on_swap_sides) on_swap_sides();
+        return;
+    }
     if (id < 0 || id > 2 * count) return;
     if (id == 2 * count) {
         wxGetApp().app_config->set(ORDER_KEY, "add,addplate,arrange,move,rotate,scale,cut,split,paint|flatten,orient,text,support,seam,layers,measure,boolean,assembly,brim,fuzzy,overview");
@@ -283,9 +288,12 @@ void ToolRail::show_context(int index)
         return;
     }
     wxMenu    menu;
-    const int id = wxWindow::NewControlId();
+    const int id = wxWindow::NewControlId(2);
     menu.Append(id, _L("Move below \"More\""));
-    if (GetPopupMenuSelectionFromUser(menu) != id) return;
+    if (on_swap_sides) menu.Append(id + 1, _L("Swap sides"));
+    const int choice = GetPopupMenuSelectionFromUser(menu);
+    if (choice == id + 1 && on_swap_sides) on_swap_sides();
+    if (choice != id) return;
     m_tools[index].more = true;
     save_order();
     layout();
