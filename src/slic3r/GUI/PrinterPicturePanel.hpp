@@ -5,6 +5,8 @@
 // Per-plate switch on:  a click assigns the printer to the current plate, a second click removes it.
 // Per-plate switch off: a click selects the printer profile for the whole project.
 
+#include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -20,6 +22,11 @@ public:
 
     // Cheap when nothing changed; also called by a timer because printers go on- and offline.
     void update_printers();
+
+    bool has_printers() const { return !m_tiles.empty(); }
+    // The line below the pictures: profile, nozzle and bed; a click unfolds the original controls.
+    bool details_open() const;
+    std::function<void()> on_details_change;
 
 private:
     struct Tile
@@ -41,6 +48,10 @@ private:
     };
 
     std::vector<Tile> collect() const;
+    int               columns() const;
+    int               rows() const;
+    wxString          summary() const;
+    void              refresh_online_state();
     void              layout_tiles();
     int               hit(const wxPoint &pos) const;
     void              click(const Tile &tile);
@@ -48,7 +59,11 @@ private:
 
     std::vector<Tile> m_tiles;
     std::string       m_last_choice; // per-plate switch off: which of several equal models was clicked
-    int               m_hover{-1};
+    int               m_hover{-1}; // tile, or DETAILS for the line below
+    wxString          m_summary;
+    wxRect            m_details_rect;
+    int               m_ticks{0};
+    std::shared_ptr<bool> m_query_running;
     wxTimer           m_timer;
 };
 

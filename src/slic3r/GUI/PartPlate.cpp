@@ -526,7 +526,7 @@ void PartPlate::calc_vertex_for_plate_name(GLTexture &texture, GLModel &gl_model
 		float     offset_x = 1;
 		w                  = int(factor * (texture.get_width() * 16) / texture.get_height());
 		h                  = PARTPLATE_PLATE_NAME_FIX_HEIGHT_SIZE;
-		Vec2d p            = bed_ext[3] + Vec2d(0, PARTPLATE_PLATENAME_OFFSET_Y + h * texture.m_original_height / texture.get_height());
+		Vec2d p            = bed_ext[3] + Vec2d(0, m_assigned_label_shift.y() + PARTPLATE_PLATENAME_OFFSET_Y + h * texture.m_original_height / texture.get_height());
         poly.contour.append({scale_(p(0) + PARTPLATE_NAME_EDIT_ICON_GAP_LEFT + offset_x), scale_(p(1) - h)});
         poly.contour.append({scale_(p(0) + PARTPLATE_NAME_EDIT_ICON_GAP_LEFT + w - offset_x), scale_(p(1) - h)});
         poly.contour.append({scale_(p(0) + PARTPLATE_NAME_EDIT_ICON_GAP_LEFT + w - offset_x), scale_(p(1))});
@@ -534,7 +534,7 @@ void PartPlate::calc_vertex_for_plate_name(GLTexture &texture, GLModel &gl_model
 
 		auto triangles = triangulate_expolygon_2f(poly, NORMALS_UP);
         gl_model.reset();
-        if (!gl_model.init_model_from_poly(triangles, GROUND_Z))
+        if (!gl_model.init_model_from_poly(triangles, GROUND_Z + (m_assigned_outside_rects.empty() ? 0.f : 0.03f)))
 			BOOST_LOG_TRIVIAL(error) << "Unable to generate geometry buffers for icons\n";
 	}
 }
@@ -549,7 +549,7 @@ void PartPlate::calc_vertex_for_plate_name_edit_icon(GLTexture *texture, int ind
 	Vec2d     p        = bed_ext[3];
 	float     offset_x = 1;
 	h = PARTPLATE_EDIT_PLATE_NAME_ICON_SIZE;
-	p += Vec2d(0, PARTPLATE_PLATENAME_OFFSET_Y + h);
+	p += Vec2d(0, m_assigned_label_shift.y() + PARTPLATE_PLATENAME_OFFSET_Y + h);
     std::vector<Vec2f> triangles;
 	if (texture && texture->get_width() > 0 && texture->get_height()) {
 		w    = int(factor * (texture->get_original_width() * 16) / texture->get_height()) + 1;
@@ -570,7 +570,7 @@ void PartPlate::calc_vertex_for_plate_name_edit_icon(GLTexture *texture, int ind
 		triangles = triangulate_expolygon_2f(poly, NORMALS_UP);
     }
     gl_model.reset();
-    if (!gl_model.init_model_from_poly(triangles, GROUND_Z))
+    if (!gl_model.init_model_from_poly(triangles, GROUND_Z + (m_assigned_outside_rects.empty() ? 0.f : 0.03f)))
 		BOOST_LOG_TRIVIAL(error) << "Unable to generate geometry buffers for icons\n";
 }
 
@@ -1178,9 +1178,14 @@ void PartPlate::on_render_for_picking() {
         if (!gl_models[i]->get_visible()) {
             continue;
         }
-        if (!camera.getFrustum().intersects(gl_models[i]->get_bounding_box().transformed(cur_model_mat.get_matrix()))) {
+        // the icons move along with a smaller assigned bed; the plate body (0) and the name (last) do not
+        auto model_mat = cur_model_mat;
+        if (i > 0 && i + 1 < gl_models.size() && !m_assigned_outside_rects.empty())
+            model_mat.set_offset(model_mat.get_offset() + Vec3d(m_assigned_label_shift.x(), m_assigned_label_shift.y(), 0.03));
+        if (!camera.getFrustum().intersects(gl_models[i]->get_bounding_box().transformed(model_mat.get_matrix()))) {
             continue;
         }
+        shader->set_uniform("view_model_matrix", view_mat * model_mat.get_matrix());
         int hover_id                  =  i;
         std::array<float, 4> color    = picking_color_component(hover_id);
         gl_models[i]->set_color(-1, color);
@@ -2887,6 +2892,7 @@ void PartPlate::update_assigned_bed_area(const Pointfs &raw_shape)
 {
 	Pointfs     rects;
 	std::string size_text;
+	Vec2d       label_shift = Vec2d::Zero(); // name, icons and number stay next to the smaller bed
 	if (!get_assigned_printer_preset().empty() && raw_shape.size() >= 3) {
 		const Preset *preset = wxGetApp().preset_bundle->printers.find_preset(m_assigned_printer_preset, false);
 		const ConfigOptionPoints *area = preset ? preset->config.option<ConfigOptionPoints>("printable_area") : nullptr;
@@ -2905,8 +2911,10 @@ void PartPlate::update_assigned_bed_area(const Pointfs &raw_shape)
 			};
 			if (xs < x1 - 0.5) add_rect(xs, y0, x1, y1);            // right strip
 			if (ys < y1 - 0.5) add_rect(x0, ys, xs, y1);            // top strip
+			label_shift = Vec2d(std::min(0., xs - x1), std::min(0., ys - y1));
 		}
 	}
+	m_assigned_label_shift = label_shift;
 	if (rects != m_assigned_outside_rects || size_text != m_assigned_bed_size) {
 		m_assigned_outside_rects = rects;
 		m_assigned_bed_size      = size_text;
@@ -2916,7 +2924,16 @@ void PartPlate::update_assigned_bed_area(const Pointfs &raw_shape)
 			ExPolygons polys;
 			for (size_t i = 0; i + 3 < rects.size(); i += 4) {
 				ExPolygon poly;
-				for (size_t k = 0; k < 4; ++k) poly.contour.append({scale_(rects[i + k](0)), scale_(rects[i + k](1))});
+				// 1.5 mm more on the outer sides, otherwise the outline of the larger bed shines through
+				const BoundingBoxf bed(raw_shape);
+				for (size_t k = 0; k < 4; ++k) {
+					Vec2d p = rects[i + k];
+					for (int axis = 0; axis < 2; ++axis) {
+						if (std::abs(p(axis) - bed.max(axis)) < 0.01) p(axis) += 1.5;
+						else if (std::abs(p(axis) - bed.min(axis)) < 0.01) p(axis) -= 1.5;
+					}
+					poly.contour.append({scale_(p(0)), scale_(p(1))});
+				}
 				polys.push_back(poly);
 			}
 			std::vector<Vec2f> triangles;
@@ -2936,7 +2953,7 @@ void PartPlate::render_assigned_outside_area(bool selected)
 	(void)selected;
 	// same colour as the 3D view background, so the plate looks like the smaller bed of the assigned printer
 	ColorRGBA color = m_partplate_list && m_partplate_list->m_is_dark ?
-	                      ColorRGBA{0.329f, 0.329f, 0.353f, 1.0f} :
+	                      ColorRGBA{0.118f, 0.129f, 0.125f, 1.0f} :
 	                      ColorRGBA{RenderColor::colors[RenderCol_3D_Background].x, RenderColor::colors[RenderCol_3D_Background].y,
 	                                RenderColor::colors[RenderCol_3D_Background].z, 1.0f};
 	m_assigned_outside_triangles.set_color(color);
@@ -3927,6 +3944,15 @@ void PartPlate::render(bool bottom, bool only_body, bool force_background_color,
     }
     // bambustudiomulti: a smaller assigned bed shows no foreign bed texture
     const bool smaller_assigned_bed = !m_assigned_outside_rects.empty();
+    // bambustudiomulti: hide the part of the plate outside the assigned printer's bed (drawn in background colour above grid)
+    if (!bottom && !force_background_color && smaller_assigned_bed) {
+        const auto& shader = wxGetApp().get_shader("flat");
+        wxGetApp().bind_shader(shader);
+        shader->set_uniform("view_model_matrix", view_mat * m_partplate_list->m_plate_trans[m_plate_index].get_matrix());
+        shader->set_uniform("projection_matrix", proj_mat);
+        render_assigned_outside_area(m_selected);
+        wxGetApp().unbind_shader();
+    }
     {
         const auto& shader = wxGetApp().get_shader("printbed");
         wxGetApp().bind_shader(shader);
@@ -3943,31 +3969,21 @@ void PartPlate::render(bool bottom, bool only_body, bool force_background_color,
          }
          {
              shader->set_uniform("transparent_background", bottom);
-             if (m_partplate_list->get_curr_plate_index() != m_plate_index) {
-                 render_plate_name_icon_and_texture(only_body, hover_id);
-                 cur_model_mat.set_offset(cur_model_mat.get_offset() + Vec3d(get_right_icon_offset_bed(1),0,0));
+             render_plate_name_icon_and_texture(only_body, hover_id);
+             const double other_plate = m_partplate_list->get_curr_plate_index() != m_plate_index ? get_right_icon_offset_bed(1) : 0.;
+             const Vec3d  origin      = cur_model_mat.get_offset();
+             const double above_cover = smaller_assigned_bed ? 0.03 : 0.;
+             cur_model_mat.set_offset(origin + Vec3d(other_plate + m_assigned_label_shift.x(), m_assigned_label_shift.y(), above_cover));
+             shader->set_uniform("view_model_matrix", view_mat * cur_model_mat.get_matrix());
+             render_icons(bottom, only_body, hover_id, false);
+             if (!force_background_color) {
+                 // the number sits at the lower edge, which both beds share
+                 cur_model_mat.set_offset(origin + Vec3d(other_plate + m_assigned_label_shift.x(), 0., above_cover));
                  shader->set_uniform("view_model_matrix", view_mat * cur_model_mat.get_matrix());
-                 render_icons(bottom, only_body, hover_id,false);
-                 if (!force_background_color) {
-                     render_numbers(bottom);
-                 }
-             } else {
-                 render_icons(bottom, only_body, hover_id);
-                 if (!force_background_color) {
-                     render_numbers(bottom);
-                 }
+                 render_numbers(bottom);
              }
          }
          wxGetApp().unbind_shader();
-    }
-    // bambustudiomulti: hide the part of the plate outside the assigned printer's bed (drawn in background colour above grid)
-    if (!bottom && !force_background_color && smaller_assigned_bed) {
-        const auto& shader = wxGetApp().get_shader("flat");
-        wxGetApp().bind_shader(shader);
-        shader->set_uniform("view_model_matrix", view_mat * m_partplate_list->m_plate_trans[m_plate_index].get_matrix());
-        shader->set_uniform("projection_matrix", proj_mat);
-        render_assigned_outside_area(m_selected);
-        wxGetApp().unbind_shader();
     }
 }
 

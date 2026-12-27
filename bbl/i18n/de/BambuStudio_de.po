@@ -26521,3 +26521,9 @@ msgstr "Von fremden Projekten nur die Geometrie laden"
 
 msgid "Printer, filament and process settings stay as they are. Projects you saved yourself always open completely."
 msgstr "Drucker, Filament und Prozess-Einstellungen bleiben, wie sie sind. Selbst gespeicherte Projekte öffnen immer komplett."
+
+msgid "Profile"
+msgstr "Profil"
+
+msgid "Printer profile, build plate, nozzle and AMS"
+msgstr "Druckerprofil, Druckplatte, Düse und AMS"

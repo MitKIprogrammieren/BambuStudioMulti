@@ -179,6 +179,7 @@ private:
     std::string          m_assigned_printer_preset; // system printer preset matching the device
     // area of this plate outside the assigned printer's bed (plate-local, groups of 4 points = rectangles)
     Pointfs              m_assigned_outside_rects;
+    Vec2d                m_assigned_label_shift{Vec2d::Zero()}; // from the bed of the selected profile to the assigned one
     std::string          m_assigned_bed_size;      // e.g. "256x256"
     GLModel              m_assigned_outside_triangles;
     GLModel              m_plate_name_icon;

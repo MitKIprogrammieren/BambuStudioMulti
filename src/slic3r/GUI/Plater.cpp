@@ -978,6 +978,12 @@ struct Sidebar::priv
 
     int  FromDIP(int n) { return plater->FromDIP(n); }
     void layout_printer(bool isBBL, NozzleLayout layout);
+    // bambustudiomulti: profile, bed, nozzles and AMS are folded into one line below the printer pictures
+    wxSizer *    hsizer_printer = nullptr;
+    bool         m_last_is_bbl  = true;
+    NozzleLayout m_last_layout  = NozzleLayout::DualExtruder;
+    bool         printer_details_folded() const;
+    void         refresh_printer_details();
     void update_extruder_panel();
     void open_extruder_settings_dialog();
     bool apply_multi_nozzle_diameter_mode(bool enabled, const std::optional<std::string> &target_printer = std::nullopt);
@@ -1266,6 +1272,8 @@ void Sidebar::priv::layout_printer(bool isBBL, NozzleLayout layout)
     m_previous_supports_multi_diameter = supports_multi_diameter;
     m_previous_multi_diameter_mode = supports_multi_diameter && current_multi_diameter_mode;
     diameter_btns->SetMultiDiameterMode(current_multi_diameter_mode);
+    m_last_is_bbl = isBBL;
+    m_last_layout = layout;
     // Printer - preset
     if (auto sizer = static_cast<wxBoxSizer *>(panel_printer_preset->GetSizer());
             sizer == nullptr || isBBL != (sizer->GetOrientation() == wxVERTICAL)) {
@@ -1296,11 +1304,14 @@ void Sidebar::priv::layout_printer(bool isBBL, NozzleLayout layout)
     }
 
     if (vsizer_printer->GetItemCount() == 0) {
-        wxBoxSizer *hsizer_printer = new wxBoxSizer(wxHORIZONTAL);
+        hsizer_printer = new wxBoxSizer(wxHORIZONTAL);
         hsizer_printer->Add(panel_printer_preset, 1, wxEXPAND, 0);
         hsizer_printer->Add(panel_printer_bed, 0, wxLEFT | wxEXPAND, FromDIP(4));
         hsizer_printer->Add(btn_sync_printer, 0, wxLEFT | wxEXPAND, FromDIP(4));
-        if (printer_pictures == nullptr) printer_pictures = new PrinterPicturePanel(m_panel_printer_content);
+        if (printer_pictures == nullptr) {
+            printer_pictures                    = new PrinterPicturePanel(m_panel_printer_content);
+            printer_pictures->on_details_change = [this]() { refresh_printer_details(); };
+        }
         vsizer_printer->Add(printer_pictures, 0, wxEXPAND | wxTOP, FromDIP(4));
         vsizer_printer->Add(hsizer_printer, 0, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, FromDIP(4));
         vsizer_printer->AddSpacer(FromDIP(4));
@@ -1328,6 +1339,7 @@ void Sidebar::priv::layout_printer(bool isBBL, NozzleLayout layout)
     else
         nozzle_card->DetachDiameterPanel(m_panel_printer_content);
 
+    vsizer_printer->Show(hsizer_printer, true);
     btn_connect_printer->Show(!isBBL);
     btn_sync_printer->Show(isBBL);
     panel_printer_bed->Show(isBBL);
@@ -1344,12 +1356,35 @@ void Sidebar::priv::layout_printer(bool isBBL, NozzleLayout layout)
     // The single-/multi-diameter mode selector lives on the nozzle card.
     diameter_btns->ShowModeSelector(supports_multi_diameter && card);
     nozzle_card->Show(card);
+    if (printer_details_folded()) {
+        vsizer_printer->Show(hsizer_printer, false);
+        vsizer_printer->Show(single_extruder->sizer, false);
+        vsizer_printer->Show(hsizer_extruder, false);
+        diameter_btns->Hide();
+        nozzle_card->Hide();
+    }
     if (!vsizer_printer->IsShown(hsizer_extruder))
         update_extruder_separator_icon(false, false);
 
     // A nozzle card carrying the mode selector ends the printer panel and needs 16px below it.
     if (wxSizerItem *bottom_gap = vsizer_printer->GetItem(vsizer_printer->GetItemCount() - 1); bottom_gap != nullptr && bottom_gap->IsSpacer())
         bottom_gap->AssignSpacer(0, FromDIP(card && supports_multi_diameter ? 16 : 4));
+}
+
+bool Sidebar::priv::printer_details_folded() const
+{
+    return printer_pictures != nullptr && printer_pictures->has_printers() && !printer_pictures->details_open();
+}
+
+void Sidebar::priv::refresh_printer_details()
+{
+    if (vsizer_printer == nullptr || vsizer_printer->GetItemCount() == 0) return;
+    m_panel_printer_content->Freeze();
+    layout_printer(m_last_is_bbl, m_last_layout);
+    m_panel_printer_content->InvalidateBestSize();
+    m_panel_printer_content->Layout();
+    m_panel_printer_content->Thaw();
+    scrolled->Layout();
 }
 
 void Sidebar::priv::flush_printer_sync(bool restart)
@@ -4883,6 +4918,39 @@ Sidebar::Sidebar(Plater *parent)
 
     auto *sizer = new wxBoxSizer(wxVERTICAL);
     sizer->Add(p->scrolled, 1, wxEXPAND);
+    // bambustudiomulti: one large button for the next step, slice or print
+    {
+        auto *bar = new wxPanel(this, wxID_ANY);
+        bar->SetBackgroundColour(*wxWHITE);
+        auto *next = new Button(bar, _L("Slice plate"));
+        next->SetFont(Label::Head_16);
+        next->SetCornerRadius(FromDIP(11));
+        next->SetMinSize(wxSize(-1, FromDIP(44)));
+        next->SetBackgroundColor(StateColor(std::pair<wxColour, int>(ThemeColor::Grey300, StateColor::Disabled),
+                                            std::pair<wxColour, int>(ThemeColor::BrandGreenPressed, StateColor::Pressed),
+                                            std::pair<wxColour, int>(ThemeColor::BrandGreenHovered, StateColor::Hovered),
+                                            std::pair<wxColour, int>(ThemeColor::BrandGreen, StateColor::Normal)));
+        next->SetBorderColor(StateColor(std::pair<wxColour, int>(ThemeColor::Grey300, StateColor::Disabled),
+                                        std::pair<wxColour, int>(ThemeColor::BrandGreen, StateColor::Normal)));
+        next->SetTextColor(StateColor(std::pair<wxColour, int>(ThemeColor::TextDisabled, StateColor::Disabled),
+                                      std::pair<wxColour, int>(wxColour(254, 254, 254), StateColor::Normal)));
+        next->Bind(wxEVT_BUTTON, [next](wxCommandEvent &) {
+            next->CallAfter([]() {
+                if (wxGetApp().mainframe) wxGetApp().mainframe->run_next_step();
+            });
+        });
+        next->Bind(wxEVT_UPDATE_UI, [next](wxUpdateUIEvent &) {
+            if (wxGetApp().mainframe == nullptr) return;
+            wxString   label;
+            const bool enabled = wxGetApp().mainframe->next_step(label) != MainFrame::NextStep::None;
+            if (enabled != next->IsThisEnabled()) next->Enable(enabled);
+            if (!label.empty() && label != next->GetLabel()) next->SetLabel(label);
+        });
+        auto *bar_sizer = new wxBoxSizer(wxVERTICAL);
+        bar_sizer->Add(next, 0, wxEXPAND | wxALL, FromDIP(12));
+        bar->SetSizer(bar_sizer);
+        sizer->Add(bar, 0, wxEXPAND);
+    }
     SetSizer(sizer);
 }
 
@@ -4902,6 +4970,8 @@ void Sidebar::on_enter_image_printer_bed(wxMouseEvent &evt) {
         p->big_bed_image_popup->set_bitmap(create_scaled_bitmap("big_" + image_path, p->big_bed_image_popup, p->big_bed_image_popup->get_image_px()));
     }
     p->big_bed_image_popup->SetCanFocus(false);
+    if (p->plater->get_sidebar_docking_state() == Sidebar::Right) // no room on the right side of the window
+        temp_pos.x = pos.x - p->big_bed_image_popup->GetSize().GetWidth() - FromDIP(3);
     p->big_bed_image_popup->SetPosition(temp_pos);
     p->big_bed_image_popup->on_show();
 }
@@ -11442,7 +11512,7 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
         // Orca: Make sidebar dockable
         m_aui_mgr.AddPane(sidebar, wxAuiPaneInfo()
                                        .Name("sidebar")
-                                       .Left()
+                                       .Right() // bambustudiomulti: own layout key, so the official app keeps its left sidebar
                                        .CloseButton(false)
                                        .TopDockable(false)
                                        .BottomDockable(false)
@@ -11465,7 +11535,7 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
 
         // Load previous window layout
         const auto cfg    = wxGetApp().app_config;
-        wxString   layout = wxString::FromUTF8(cfg->get("window_layout"));
+        wxString   layout = wxString::FromUTF8(cfg->get("window_layout_modern"));
         if (!layout.empty()) {
             bool                     is_new_window_layout = true;
             std::vector<std::string> parts;
@@ -15132,7 +15202,7 @@ void Plater::priv::reset(bool apply_presets_change)
         auto &sidebar = m_aui_mgr.GetPane(this->sidebar);
         if (!sidebar_layout.is_collapsed && !sidebar.IsShown()) { sidebar.Show(); }
         auto layout = m_aui_mgr.SavePerspective();
-        wxGetApp().app_config->set("window_layout", layout.utf8_string());
+        wxGetApp().app_config->set("window_layout_modern", layout.utf8_string());
     }
 }
 
@@ -22518,7 +22588,9 @@ bool Plater::priv::init_collapse_toolbar()
 
     item.name = "collapse_sidebar";
     item.icon_filename_callback = [this](bool is_dark_mode)->std::string {
-        return sidebar_layout.is_collapsed ? "sidebar_expand.svg" : "sidebar_collapse.svg";
+        // the arrows point to where the sidebar goes
+        const bool to_right = sidebar_layout.is_collapsed != (get_sidebar_docking_state() == Sidebar::Right);
+        return to_right ? "sidebar_expand.svg" : "sidebar_collapse.svg";
     };
     item.sprite_id = 0;
     item.left.action_callback = []() {
@@ -28345,6 +28417,13 @@ void Plater::assign_printer_to_plate(int plate_idx, const std::string &dev_id, c
         return;
     }
     plate->set_assigned_printer(dev_id, dev_name, preset_name);
+    // All plates go to the same model: use its profile, so that bed, nozzle and settings are the real ones.
+    // With different printers the selected profile stays and is switched per plate when sending.
+    bool same_model = true;
+    for (PartPlate *other : p->partplate_list.get_plate_list())
+        if (other && other->get_assigned_printer_preset() != preset_name) same_model = false;
+    if (same_model && !p->m_assigned_run.active && wxGetApp().preset_bundle->printers.get_selected_preset_name() != preset_name)
+        wxGetApp().get_tab(Preset::TYPE_PRINTER)->select_preset(preset_name); // asks about unsaved changes by itself
     p->partplate_list.update_assigned_bed_areas();
     update();
     if (p->main_frame) p->main_frame->update_slice_print_status(MainFrame::eEventPlateUpdate);

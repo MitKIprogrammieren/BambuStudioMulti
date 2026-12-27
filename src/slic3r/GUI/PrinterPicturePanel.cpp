@@ -11,10 +11,12 @@
 #include <wx/image.h>
 
 #include "libslic3r/PresetBundle.hpp"
+#include "libslic3r/Thread.hpp"
 #include "libslic3r/Utils.hpp"
 
 #include "DeviceCore/DevManager.h"
 #include "DeviceManager.hpp"
+#include "slic3r/Utils/NetworkAgent.hpp"
 #include "GUI.hpp"
 #include "GUI_App.hpp"
 #include "I18N.hpp"
@@ -27,7 +29,10 @@ namespace Slic3r { namespace GUI {
 
 namespace {
 
-constexpr int COLUMNS = 3;
+constexpr int DETAILS     = 1000; // hit() result for the line below the tiles
+constexpr int ROW_HEIGHT  = 84;
+constexpr int LINE_HEIGHT = 34;
+constexpr const char *DETAILS_KEY = "printer_details_open";
 
 const wxBitmap &load_picture(const std::string &path)
 {
@@ -72,7 +77,9 @@ PrinterPicturePanel::PrinterPicturePanel(wxWindow *parent) : wxPanel(parent, wxI
         if (hover != m_hover) {
             m_hover = hover;
             SetCursor(hover >= 0 ? wxCURSOR_HAND : wxCURSOR_ARROW);
-            if (hover >= 0)
+            if (hover == DETAILS)
+                SetToolTip(_L("Printer profile, build plate, nozzle and AMS"));
+            else if (hover >= 0)
                 SetToolTip(PartPlate::printer_per_plate_enabled() ? _L("Click to assign this printer to the current plate. Click again to remove it.") :
                                                                     _L("Click to use this printer for the project."));
             else
@@ -87,13 +94,61 @@ PrinterPicturePanel::PrinterPicturePanel(wxWindow *parent) : wxPanel(parent, wxI
         evt.Skip();
     });
     Bind(wxEVT_LEFT_UP, [this](wxMouseEvent &evt) {
-        if (const int i = hit(evt.GetPosition()); i >= 0) {
+        const int i = hit(evt.GetPosition());
+        if (i == DETAILS) {
+            CallAfter([this]() {
+                wxGetApp().app_config->set_bool(DETAILS_KEY, !details_open());
+                if (on_details_change) on_details_change();
+                Refresh();
+            });
+        } else if (i >= 0) {
             const Tile tile = m_tiles[i];
             CallAfter([this, tile]() { click(tile); });
         }
     });
-    Bind(wxEVT_TIMER, [this](wxTimerEvent &) { update_printers(); });
+    Bind(wxEVT_TIMER, [this](wxTimerEvent &) {
+        if (m_ticks++ % 20 == 3) refresh_online_state();
+        update_printers();
+    });
     m_timer.Start(1000);
+}
+
+bool PrinterPicturePanel::details_open() const { return wxGetApp().app_config->get_bool(DETAILS_KEY); }
+
+int PrinterPicturePanel::columns() const { return GetClientSize().x >= FromDIP(380) ? 4 : 3; }
+
+int PrinterPicturePanel::rows() const { return (int(m_tiles.size()) + columns() - 1) / columns(); }
+
+wxString PrinterPicturePanel::summary() const
+{
+    PresetBundle *bundle = wxGetApp().preset_bundle;
+    if (bundle == nullptr) return {};
+    // e.g. "Bambu Lab H2C 0.4 nozzle": the name already contains model and nozzle
+    return from_u8(bundle->printers.get_selected_preset().label(false));
+}
+
+// The online state of the account's printers only comes with the printer list, which the original
+// app fetches when a printer menu is opened. The pictures are always visible, so ask regularly.
+void PrinterPicturePanel::refresh_online_state()
+{
+    if (!IsShownOnScreen() || !wxGetApp().is_user_login() || wxGetApp().getAgent() == nullptr) return;
+    if (!m_query_running) m_query_running = std::make_shared<bool>(false);
+    if (*m_query_running) return;
+    *m_query_running = true;
+    std::weak_ptr<bool> alive = m_query_running; // expires with this panel
+    Slic3r::create_thread([alive]() {
+        unsigned int  http_code = 0;
+        std::string   body;
+        NetworkAgent *agent  = wxGetApp().getAgent();
+        const int     result = agent ? agent->get_user_print_info(&http_code, &body) : -1;
+        wxGetApp().CallAfter([alive, result, body]() {
+            auto running = alive.lock();
+            if (!running) return;
+            *running           = false;
+            DeviceManager *dev = wxGetApp().getDeviceManager();
+            if (result == 0 && dev != nullptr && wxGetApp().is_user_login()) dev->parse_user_print_info(body);
+        });
+    }).detach();
 }
 
 std::vector<PrinterPicturePanel::Tile> PrinterPicturePanel::collect() const
@@ -118,11 +173,9 @@ std::vector<PrinterPicturePanel::Tile> PrinterPicturePanel::collect() const
         tile.picture  = picture_path(obj);
         tile.online   = obj->is_online();
         if (!tile.online)
-            tile.status = _L("Offline");
+            tile.status.clear(); // the grey dot and the pale picture say it
         else if (obj->is_in_printing())
-            tile.status = obj->mc_print_percent > 0 ? wxString::Format("%s %d %%", _L("Printing"), obj->mc_print_percent) : _L("Printing");
-        else
-            tile.status = _L("Online");
+            tile.status = obj->mc_print_percent > 0 ? wxString::Format("%d %%", obj->mc_print_percent) : _L("Printing");
 
         if (per_plate) {
             wxString numbers;
@@ -142,14 +195,16 @@ std::vector<PrinterPicturePanel::Tile> PrinterPicturePanel::collect() const
 void PrinterPicturePanel::update_printers()
 {
     std::vector<Tile> tiles = collect();
-    if (tiles == m_tiles) return;
+    const wxString line = summary();
+    if (tiles == m_tiles && line == m_summary) return;
+    m_summary = line;
     const size_t old_count = m_tiles.size();
     m_tiles                = std::move(tiles);
     m_hover                = -1;
     if (old_count != m_tiles.size()) {
-        const int rows = (int(m_tiles.size()) + COLUMNS - 1) / COLUMNS;
-        SetMinSize(wxSize(-1, rows * FromDIP(126)));
-        Show(rows > 0);
+        SetMinSize(wxSize(-1, m_tiles.empty() ? 0 : rows() * FromDIP(ROW_HEIGHT) + FromDIP(LINE_HEIGHT + 4)));
+        Show(!m_tiles.empty());
+        if ((old_count == 0) != m_tiles.empty() && on_details_change) on_details_change();
         // content panel, scrolled area, sidebar
         wxWindow *window = GetParent();
         for (int i = 0; i < 3 && window != nullptr; ++i, window = window->GetParent()) {
@@ -163,15 +218,29 @@ void PrinterPicturePanel::update_printers()
 
 void PrinterPicturePanel::layout_tiles()
 {
-    const int margin = FromDIP(8), gap = FromDIP(8), row = FromDIP(126);
-    const int columns = std::min<int>(COLUMNS, std::max<int>(1, int(m_tiles.size())));
-    const int width   = std::max(1, (GetClientSize().x - 2 * margin - (columns - 1) * gap) / columns);
+    if (m_tiles.empty()) return;
+    const int margin = FromDIP(8), gap = FromDIP(6), row = FromDIP(ROW_HEIGHT), count = columns();
+    const int width  = std::max(1, (GetClientSize().x - 2 * margin - (count - 1) * gap) / count);
     for (size_t i = 0; i < m_tiles.size(); ++i)
-        m_tiles[i].rect = wxRect(margin + int(i) % columns * (width + gap), int(i) / columns * row + FromDIP(4), width, row - FromDIP(8));
+        m_tiles[i].rect = wxRect(margin + int(i) % count * (width + gap), int(i) / count * row + FromDIP(3), width, row - FromDIP(6));
+    m_details_rect = wxRect(margin, rows() * row + FromDIP(2), GetClientSize().x - 2 * margin, FromDIP(LINE_HEIGHT - 2));
+    // three or four columns, depending on the width of the sidebar
+    const int height = rows() * row + FromDIP(LINE_HEIGHT + 4);
+    if (GetMinSize().y != height) {
+        SetMinSize(wxSize(-1, height));
+        CallAfter([this]() {
+            wxWindow *window = GetParent();
+            for (int i = 0; i < 2 && window != nullptr; ++i, window = window->GetParent()) {
+                window->InvalidateBestSize();
+                window->Layout();
+            }
+        });
+    }
 }
 
 int PrinterPicturePanel::hit(const wxPoint &pos) const
 {
+    if (!m_tiles.empty() && m_details_rect.Contains(pos)) return DETAILS;
     for (size_t i = 0; i < m_tiles.size(); ++i)
         if (m_tiles[i].rect.Contains(pos)) return int(i);
     return -1;
@@ -227,36 +296,35 @@ void PrinterPicturePanel::on_paint(wxPaintEvent &)
         gc->DrawRoundedRectangle(x, y, w, h, FromDIP(10));
 
         // The photos show dark printers: keep a light backdrop in both themes.
-        const double px = x + FromDIP(5), py = y + FromDIP(5), pw = w - FromDIP(10), ph = FromDIP(68);
+        const double px = x + FromDIP(4), py = y + FromDIP(4), pw = w - FromDIP(8), ph = FromDIP(48);
         const wxColour backdrop = wxGetApp().dark_mode() ? wxColour(211, 217, 214) : wxColour(255, 255, 255);
+        const wxColour faded    = wxGetApp().dark_mode() ? wxColour(138, 145, 141) : wxColour(238, 240, 239);
         gc->SetPen(*wxTRANSPARENT_PEN);
-        gc->SetBrush(wxBrush(backdrop));
+        gc->SetBrush(wxBrush(tile.online ? backdrop : faded));
         gc->DrawRoundedRectangle(px, py, pw, ph, FromDIP(7));
         if (const wxBitmap &bitmap = load_picture(tile.picture); bitmap.IsOk()) {
-            const double size = std::min(pw, ph + FromDIP(12)); // the photos have a wide transparent rim
+            const double size = std::min(pw, ph + FromDIP(8)); // the photos have a wide transparent rim
             gc->DrawBitmap(bitmap, px + (pw - size) / 2, py + (ph - size) / 2, size, size);
-        }
-        if (!tile.online) {
-            gc->SetBrush(wxBrush(wxColour(backdrop.Red(), backdrop.Green(), backdrop.Blue(), 150)));
-            gc->DrawRoundedRectangle(px, py, pw, ph, FromDIP(7));
         }
 
         double tw = 0, th = 0;
-        gc->SetFont(Label::Head_12, tile.selected ? accent : text);
-        const wxString name = fit(from_u8(tile.dev_name), w - FromDIP(10));
+        gc->SetFont(Label::Head_11, tile.selected ? accent : text);
+        const double   dot  = FromDIP(6), space = FromDIP(4);
+        const wxString name = fit(from_u8(tile.dev_name), w - FromDIP(8) - dot - space);
         gc->GetTextExtent(name, &tw, &th);
-        double ty = py + ph + FromDIP(5);
-        gc->DrawText(name, x + (w - tw) / 2, ty);
-        ty += th + FromDIP(1);
-
-        gc->SetFont(Label::Body_12, muted);
-        const double   dot    = FromDIP(7);
-        const wxString status = fit(tile.status, w - FromDIP(10) - dot - FromDIP(5));
-        gc->GetTextExtent(status, &tw, &th);
-        const double sx = x + (w - tw - dot - FromDIP(5)) / 2;
-        gc->DrawText(status, sx + dot + FromDIP(5), ty);
+        const double sx = x + (w - tw - dot - space) / 2, ty = py + ph + (y + h - py - ph - th) / 2;
+        gc->DrawText(name, sx + dot + space, ty);
         gc->SetBrush(wxBrush(tile.online ? accent : color(ThemeColor::Grey500)));
         gc->DrawEllipse(sx, ty + (th - dot) / 2, dot, dot);
+
+        if (!tile.status.empty()) { // printing
+            gc->SetFont(Label::Head_10, wxColour(255, 255, 255));
+            gc->GetTextExtent(tile.status, &tw, &th);
+            const double bh = th + FromDIP(4);
+            gc->SetBrush(wxBrush(wxColour(47, 116, 204)));
+            gc->DrawRoundedRectangle(px + FromDIP(3), py + ph - bh - FromDIP(3), tw + FromDIP(10), bh, FromDIP(5));
+            gc->DrawText(tile.status, px + FromDIP(8), py + ph - bh - FromDIP(1));
+        }
 
         if (!tile.plates.empty()) {
             gc->SetFont(Label::Head_10, wxColour(255, 255, 255));
@@ -267,6 +335,32 @@ void PrinterPicturePanel::on_paint(wxPaintEvent &)
             gc->DrawRoundedRectangle(px + pw - bw - FromDIP(3), py + FromDIP(3), bw, bh, FromDIP(5));
             gc->DrawText(badge, px + pw - bw - FromDIP(3) + FromDIP(5), py + FromDIP(3) + FromDIP(2));
         }
+    }
+
+    if (!m_tiles.empty()) {
+        const wxRect &r = m_details_rect;
+        gc->SetPen(*wxTRANSPARENT_PEN);
+        if (m_hover == DETAILS) {
+            gc->SetBrush(wxBrush(color(ThemeColor::Grey250)));
+            gc->DrawRoundedRectangle(r.x, r.y, r.width, r.height, FromDIP(8));
+        }
+        double tw = 0, th = 0;
+        gc->SetFont(Label::Body_12, muted);
+        const wxString title = _L("Profile") + ":";
+        gc->GetTextExtent(title, &tw, &th);
+        gc->DrawText(title, r.x + FromDIP(6), r.y + (r.height - th) / 2);
+        const double left = r.x + FromDIP(12) + tw;
+        gc->SetFont(Label::Head_12, text);
+        const wxString line = fit(m_summary, r.GetRight() - FromDIP(28) - left);
+        gc->GetTextExtent(line, &tw, &th);
+        gc->DrawText(line, left, r.y + (r.height - th) / 2);
+        const double cx = r.GetRight() - FromDIP(14), cy = r.y + r.height / 2., a = FromDIP(4), up = details_open() ? -1 : 1;
+        gc->SetPen(wxPen(muted, FromDIP(2)));
+        wxGraphicsPath arrow = gc->CreatePath();
+        arrow.MoveToPoint(cx - a, cy - up * a / 2);
+        arrow.AddLineToPoint(cx, cy + up * a / 2);
+        arrow.AddLineToPoint(cx + a, cy - up * a / 2);
+        gc->StrokePath(arrow);
     }
 }
 

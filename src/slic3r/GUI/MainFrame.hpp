@@ -309,6 +309,10 @@ public:
 
 	void        update_title_colour_after_set_title();
     void        show_option(bool show);
+    // bambustudiomulti: the large button below the settings mirrors the slice / print buttons of the title bar
+    enum class NextStep { None, Slice, Print };
+    NextStep    next_step(wxString &label) const;
+    void        run_next_step();
     void        init_tabpanel();
     void        create_preset_tabs();
     //BBS: GUI refactor

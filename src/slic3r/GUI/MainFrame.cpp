@@ -1409,6 +1409,28 @@ void MainFrame::update_title_colour_after_set_title()
 #endif
 }
 
+MainFrame::NextStep MainFrame::next_step(wxString &label) const
+{
+    if (m_slice_btn == nullptr || m_print_btn == nullptr) return NextStep::None;
+    if (m_slice_btn->IsThisEnabled()) {
+        label = m_slice_btn->GetLabel();
+        return NextStep::Slice;
+    }
+    label = m_print_btn->IsThisEnabled() ? m_print_btn->GetLabel() : m_slice_btn->GetLabel();
+    return m_print_btn->IsThisEnabled() ? NextStep::Print : NextStep::None;
+}
+
+void MainFrame::run_next_step()
+{
+    wxString       label;
+    const NextStep step = next_step(label);
+    if (step == NextStep::None) return;
+    SideButton *   button = step == NextStep::Slice ? m_slice_btn : m_print_btn;
+    wxCommandEvent event(wxEVT_BUTTON, button->GetId());
+    event.SetEventObject(button);
+    button->GetEventHandler()->ProcessEvent(event);
+}
+
 void MainFrame::show_option(bool show)
 {
     if (!this) { return; }
