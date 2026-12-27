@@ -7708,7 +7708,7 @@ bool GLCanvas3D::_render_arrange_menu(float left, float toolbar_height)
     float zoom = (float)get_active_camera().get_zoom();
     const float x = 0.5 * canvas_w + left * zoom;
     if (get_main_toolbar()->windows_on_right()) // tools on the right side
-        imgui->set_next_window_pos(canvas_w - toolbar_height, toolbar_height, ImGuiCond_Always, 1.0f, 0.0f);
+        imgui->set_next_window_pos(canvas_w - 8.0f * get_scale(), toolbar_height, ImGuiCond_Always, 1.0f, 0.0f);
     else
         imgui->set_next_window_pos(x, toolbar_height, ImGuiCond_Always, 0.0f, 0.0f);
 
@@ -9837,6 +9837,8 @@ void GLCanvas3D::_render_main_toolbar()
         !m_assembly_steps->is_overall_preview_mode())
         return;*/
     const auto& t_camera = get_active_camera();
+    // bambustudiomulti: the tool windows open below the arrow that collapses the sidebar
+    p_main_toolbar->set_windows_top(wxGetApp().plater()->get_sidebar_docking_state() != Sidebar::None ? get_collapse_toolbar_height() : 0.0f);
 
     if (m_canvas_type == ECanvasType::CanvasAssembleView) {
         float inv_zoom = (float)t_camera.get_inv_zoom();

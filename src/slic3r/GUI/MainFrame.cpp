@@ -3706,7 +3706,7 @@ void MainFrame::init_menubar_as_editor()
             [this]() { return (m_tabpanel->GetSelection() == TabPosition::tp3DEditor || m_tabpanel->GetSelection() == TabPosition::tpPreview) && m_plater->is_sidebar_enabled(); },
             this);
         append_menu_item(
-            viewMenu, wxID_ANY, _L("Swap sides"), _L("Settings and tools change places"),
+            viewMenu, wxID_ANY, _L("Swap sides"), _L("Move settings and tools to the other side"),
             [this](wxCommandEvent &) { m_plater->swap_sides(); }, "", this,
             [this]() { return m_tabpanel->GetSelection() == TabPosition::tp3DEditor && m_plater->is_sidebar_enabled() && !m_plater->is_sidebar_collapsed(); },
             this);

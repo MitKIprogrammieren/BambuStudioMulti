@@ -32,7 +32,7 @@ public:
     ToolRail(wxWindow *parent, StateGetter state, Action run);
 
     void update_states();
-    std::function<void()> on_swap_sides; // settings and tools change places
+    std::function<void()> on_swap_sides; // settings and tools move to the other side
 
 private:
     struct Tool

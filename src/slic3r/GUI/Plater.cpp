@@ -11645,7 +11645,7 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
         // Orca: Make sidebar dockable
         m_aui_mgr.AddPane(sidebar, wxAuiPaneInfo()
                                        .Name("sidebar")
-                                       .Right() // bambustudiomulti: own layout key, so the official app keeps its left sidebar
+                                       .Left() // bambustudiomulti: own layout key, the official app keeps its own
                                        .CloseButton(false)
                                        .TopDockable(false)
                                        .BottomDockable(false)
@@ -11668,7 +11668,7 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
 
         // Load previous window layout
         const auto cfg    = wxGetApp().app_config;
-        wxString   layout = wxString::FromUTF8(cfg->get("window_layout_modern"));
+        wxString   layout = wxString::FromUTF8(cfg->get("window_layout_left"));
         if (!layout.empty()) {
             bool                     is_new_window_layout = true;
             std::vector<std::string> parts;
@@ -11695,8 +11695,8 @@ Plater::priv::priv(Plater *q, MainFrame *main_frame)
         // in the config and re-applied when the app is opened again.
         this->sidebar->Bind(wxEVT_IDLE, [&sidebar, this](wxIdleEvent &e) {
             if (sidebar.IsShown() && sidebar.IsDocked() && sidebar.rect.GetWidth() > 0) { sidebar.BestSize(sidebar.rect.GetWidth(), sidebar.best_size.GetHeight()); }
-            // the tools are opposite the settings, also after loading a layout or moving the sidebar by hand
-            if (!sidebar.IsFloating() && view3D != nullptr) view3D->set_tools_on_right(sidebar.dock_direction == wxAUI_DOCK_LEFT);
+            // the tools are next to the settings, also after loading a layout or moving the sidebar by hand
+            if (!sidebar.IsFloating() && view3D != nullptr) view3D->set_tools_on_right(sidebar.dock_direction == wxAUI_DOCK_RIGHT);
             e.Skip();
         });
 
@@ -15337,7 +15337,7 @@ void Plater::priv::reset(bool apply_presets_change)
         auto &sidebar = m_aui_mgr.GetPane(this->sidebar);
         if (!sidebar_layout.is_collapsed && !sidebar.IsShown()) { sidebar.Show(); }
         auto layout = m_aui_mgr.SavePerspective();
-        wxGetApp().app_config->set("window_layout_modern", layout.utf8_string());
+        wxGetApp().app_config->set("window_layout_left", layout.utf8_string());
     }
 }
 
@@ -27905,11 +27905,11 @@ void Plater::swap_sides()
         pane.Left();
     else
         pane.Right();
-    p->view3D->set_tools_on_right(pane.dock_direction == wxAUI_DOCK_LEFT);
+    p->view3D->set_tools_on_right(pane.dock_direction == wxAUI_DOCK_RIGHT);
     p->collapse_toolbar.set_icon_dirty();
     p->update_sidebar(true);
     // like the original when closing a project, but at once: the choice survives a crash
-    wxGetApp().app_config->set("window_layout_modern", p->m_aui_mgr.SavePerspective().utf8_string());
+    wxGetApp().app_config->set("window_layout_left", p->m_aui_mgr.SavePerspective().utf8_string());
     wxGetApp().app_config->save();
     set_current_canvas_as_dirty();
 }

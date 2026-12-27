@@ -394,6 +394,7 @@ public:
     void set_hidden(bool hidden) { m_hidden = hidden; }
     bool is_hidden() const { return m_hidden; }
     void set_windows_on_right(bool right) { m_windows_on_right = right; }
+    void set_windows_top(float top) { m_windows_top = top; } // pixels kept free above the tool windows
     bool windows_on_right() const { return m_hidden && m_windows_on_right; }
 
     float get_icons_size() const;
@@ -497,6 +498,7 @@ private:
     mutable GLTexture m_icons_texture;
     bool m_enabled{ false };
     bool m_hidden{ false };
+    float m_windows_top{ 0.0f };
     bool m_windows_on_right{ false };
     GLToolbar::EType m_type{ GLToolbar::EType::Normal };
     std::string m_name{};

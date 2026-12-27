@@ -63,7 +63,7 @@ public:
     virtual ~View3D();
 
     void set_as_dirty();
-    void set_tools_on_right(bool right); // bambustudiomulti: the tool rail is always opposite the settings
+    void set_tools_on_right(bool right); // bambustudiomulti: the tool rail is always next to the settings
     void bed_shape_changed();
     void plates_count_changed();
 

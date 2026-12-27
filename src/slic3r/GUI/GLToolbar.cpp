@@ -592,7 +592,7 @@ float GLToolbar::get_height() const
     if (m_layout.dirty)
         calc_layout();
 
-    return m_hidden ? 0.0f : m_layout.height;
+    return m_hidden ? m_windows_top : m_layout.height;
 }
 
 bool GLToolbar::add_item(const GLToolbarItem::Data& data, GLToolbarItem::EType type)
@@ -1030,7 +1030,7 @@ void GLToolbar::render(const Camera& t_camera)
         const float size     = m_layout.icons_size * m_layout.scale * inv_zoom;
         const float left     = m_windows_on_right ? 0.5f * (float)viewport[2] * inv_zoom - 1.25f * size : -0.5f * (float)viewport[2] * inv_zoom + 0.25f * size;
         const float top = 0.5f * (float)viewport[3] * inv_zoom;
-        const float margin   = 0.25f * m_layout.icons_size * m_layout.scale;
+        const float margin   = m_windows_top + 0.25f * m_layout.icons_size * m_layout.scale;
         for (const auto &item : m_items) {
             if (!item || item->is_separator()) continue;
             item->render_rect[0] = left;
