@@ -90,7 +90,14 @@ if [ "$UPDATE" = "1" ]; then
   # die vom Skript selbst erzeugte Übersetzung darf das Update nicht blockieren
   git -C "$REPO_DIR" checkout -- resources/i18n/de/BambuStudio.mo 2>/dev/null || true
   SKRIPT_VORHER="$(git -C "$REPO_DIR" rev-parse HEAD:scripts/mac-installieren.sh 2>/dev/null || true)"
-  git -C "$REPO_DIR" pull --ff-only || echo "Hinweis: git pull nicht möglich, baue den vorhandenen Stand."
+  if ! git -C "$REPO_DIR" pull --ff-only; then
+    # Der Verlauf auf GitHub wurde neu geschrieben: alten Stand als Zweig sichern, dann den neuen übernehmen.
+    # Nie still die alte Fassung bauen, das sieht sonst wie ein gelungenes Update aus.
+    git -C "$REPO_DIR" fetch origin || fehler "GitHub ist nicht erreichbar. Ohne Update bauen: ./scripts/mac-installieren.sh --ohne-update"
+    git -C "$REPO_DIR" branch "sicherung-$(date +%Y%m%d-%H%M%S)"
+    git -C "$REPO_DIR" reset --keep "@{u}" || fehler "Update nicht möglich, im Ordner liegen eigene Änderungen. Es wurde nichts verändert."
+    echo "Neuen Stand übernommen, der alte liegt als Zweig „sicherung-…“ bereit."
+  fi
   # Hat das Update dieses Skript geändert, mit der neuen Fassung weitermachen
   if [ -z "$MULTI_NEUSTART" ] && [ "$SKRIPT_VORHER" != "$(git -C "$REPO_DIR" rev-parse HEAD:scripts/mac-installieren.sh)" ]; then
     echo "Das Update-Skript ist neu, starte es noch einmal."
