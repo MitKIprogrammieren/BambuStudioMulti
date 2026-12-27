@@ -102,3 +102,13 @@ Das offizielle Bambu Studio ignoriert diese Schlüssel, die Dateien bleiben also
 - Umschalter Einfach / Experte statt „Erweitert“
 - Schalter „Drucker pro Platte“ neben „Drucker“: ausgeschaltet verhalten sich die Platten wie im Original, aber die Zuteilung bleibt im Projekt. Beim Speichern fragt die App nach: Projekt normal speichern (Zuteilung bleibt) oder eine Kopie ohne Zuteilung anlegen, zum Beispiel für MakerWorld. Die Projektdatei selbst lässt sich nicht mit der Kopie überschreiben.
 - Nach einem Update von Bambu Lab `python3 scripts/moderne-farben.py` ausführen, damit neue Stellen die Akzentfarbe bekommen.
+
+## Modelle reparieren
+
+Teil auswählen und in der Werkzeugleiste auf **Reparieren** klicken, oder Rechtsklick auf das Teil → **Modell reparieren**. Das Programm MeshFixer schließt Löcher, entfernt kaputte und doppelte Dreiecke und dreht Flächen nach außen. `scripts/mac-installieren.sh` baut es aus dem eigenen Repo und legt es nach `Contents/Resources/bin/`; ohne Zugriff darauf fehlt nur diese Funktion. Unter Windows arbeitet weiter der Reparaturdienst von Microsoft, wenn die App damit gebaut wurde.
+
+## Als STEP speichern
+
+Rechtsklick auf ein Teil → **Als STEP speichern**, oder **Datei → Exportieren → Alle Objekte als STEP speichern**. Ebenen, Zylinder, Kegel, Kugeln und Tori werden als echte CAD-Flächen erkannt. Hat das Modell Löcher, wird für die STEP-Datei eine reparierte Kopie benutzt.
+
+Die Umwandlung macht das Programm `mesh2step` aus dem eigenen Repo Mesh2STEP. `scripts/mac-installieren.sh` baut es bei jedem Lauf aus dem neuesten Stand und legt es nach `Contents/Resources/bin/`. Ohne Zugriff auf dieses Repo läuft die App normal, nur diese Funktion fehlt dann.

@@ -341,6 +341,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/ParamsPanel.cpp
     GUI/PictureSettingsPanel.cpp
     GUI/PictureSettingsPanel.hpp
+    GUI/StepExport.cpp
+    GUI/StepExport.hpp
     GUI/FilamentTilePanel.cpp
     GUI/FilamentTilePanel.hpp
     GUI/PrinterPicturePanel.cpp
@@ -724,6 +726,8 @@ set(SLIC3R_GUI_SOURCES
     Utils/Http.hpp
     Utils/FixModelByWin10.cpp
     Utils/FixModelByWin10.hpp
+    Utils/HelperProgram.cpp
+    Utils/HelperProgram.hpp
     Utils/Bonjour.cpp
     Utils/Bonjour.hpp
     Utils/BBLUtil.hpp

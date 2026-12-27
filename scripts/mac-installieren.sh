@@ -89,7 +89,13 @@ if [ "$UPDATE" = "1" ]; then
   schritt "Hole den neuesten Stand von GitHub"
   # die vom Skript selbst erzeugte Übersetzung darf das Update nicht blockieren
   git -C "$REPO_DIR" checkout -- resources/i18n/de/BambuStudio.mo 2>/dev/null || true
+  SKRIPT_VORHER="$(git -C "$REPO_DIR" rev-parse HEAD:scripts/mac-installieren.sh 2>/dev/null || true)"
   git -C "$REPO_DIR" pull --ff-only || echo "Hinweis: git pull nicht möglich, baue den vorhandenen Stand."
+  # Hat das Update dieses Skript geändert, mit der neuen Fassung weitermachen
+  if [ -z "$MULTI_NEUSTART" ] && [ "$SKRIPT_VORHER" != "$(git -C "$REPO_DIR" rev-parse HEAD:scripts/mac-installieren.sh)" ]; then
+    echo "Das Update-Skript ist neu, starte es noch einmal."
+    MULTI_NEUSTART=1 exec bash "$REPO_DIR/scripts/mac-installieren.sh" "$@"
+  fi
 fi
 echo "Stand: $(git -C "$REPO_DIR" log -1 --format='%h %s')"
 
@@ -147,6 +153,40 @@ schritt "Baue Bambu Studio Multi"
   fehler "Der Bau ist fehlgeschlagen. Bitte nur die Kurzfassung schicken."
 }
 
+# ---------------------------------------------------------------- Eigene Hilfsprogramme
+# Mesh2STEP und MeshFixer sind eigene, private Repos. Hier werden nur die fertigen Programme in die
+# App gelegt, bei jedem Lauf aus dem neuesten Stand. Klappt das nicht, wird die App trotzdem installiert.
+HILFSPROGRAMME=()
+baue_hilfsprogramm() {   # Repo, Cargo-Paket, Programmname
+  local quelle="$VENV/$1"
+  [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+  command -v cargo >/dev/null 2>&1 || { echo "Rust fehlt. Einmal Mesh2STEP mit seinem Installationsskript bauen, dann ist es da."; return 1; }
+  export GIT_TERMINAL_PROMPT=0
+  if [ -d "$quelle/.git" ]; then
+    if [ "$UPDATE" = "1" ]; then
+      git -C "$quelle" fetch --quiet --depth 1 origin main && git -C "$quelle" checkout --quiet -B main FETCH_HEAD \
+        || echo "Hinweis: $1 nicht aktualisiert, nehme den vorhandenen Stand."
+    fi
+  else
+    git clone --quiet --depth 1 -b main "https://github.com/MitKIprogrammieren/$1.git" "$quelle" || { echo "$1 konnte nicht geladen werden (GitHub-Anmeldung?)."; return 1; }
+  fi
+  echo "$1: $(git -C "$quelle" log -1 --format='%h %s')"
+  (cd "$quelle" && MACOSX_DEPLOYMENT_TARGET="$MACOS_ZIEL" cargo build --release -p "$2" --bin "$3") || return 1
+  [ -x "$quelle/target/release/$3" ] && HILFSPROGRAMME+=("$quelle/target/release/$3")
+}
+schritt "Baue den STEP-Umwandler (Mesh2STEP)"
+if ! baue_hilfsprogramm mesh2step mesh2step-cli mesh2step; then
+  # schon früher auf diesem Mac gebaut?
+  if [ -x "$HOME/Mesh2STEP-Quellcode/target/release/mesh2step" ]; then
+    echo "Nehme den Umwandler aus ~/Mesh2STEP-Quellcode."
+    HILFSPROGRAMME+=("$HOME/Mesh2STEP-Quellcode/target/release/mesh2step")
+  else
+    echo "Hinweis: „Als STEP speichern“ steht in dieser Version nicht zur Verfügung."
+  fi
+fi
+schritt "Baue die Reparatur (MeshFixer)"
+baue_hilfsprogramm meshfixer meshfixer-cli meshfixer || echo "Hinweis: „Reparieren“ steht in dieser Version nicht zur Verfügung."
+
 GEBAUT="$REPO_DIR/build/$ARCH/BambuStudio/BambuStudio.app"
 [ -d "$GEBAUT" ] || fehler "Die App wurde nicht gefunden: $GEBAUT"
 
@@ -161,6 +201,13 @@ fi
 rm -rf "$ZIEL"
 for alt in "${ALTE_NAMEN[@]}"; do rm -rf "$HOME/Applications/$alt"; done
 cp -R "$GEBAUT" "$ZIEL"
+if [ ${#HILFSPROGRAMME[@]} -gt 0 ]; then
+  mkdir -p "$ZIEL/Contents/Resources/bin"
+  for programm in "${HILFSPROGRAMME[@]}"; do
+    cp "$programm" "$ZIEL/Contents/Resources/bin/"
+    codesign --force --sign - "$ZIEL/Contents/Resources/bin/$(basename "$programm")" >/dev/null 2>&1 || true
+  done
+fi
 /usr/libexec/PlistBuddy -c "Set :CFBundleDisplayName $ANZEIGENAME" "$ZIEL/Contents/Info.plist" 2>/dev/null \
   || /usr/libexec/PlistBuddy -c "Add :CFBundleDisplayName string $ANZEIGENAME" "$ZIEL/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c "Set :CFBundleName $ANZEIGENAME" "$ZIEL/Contents/Info.plist" 2>/dev/null || true

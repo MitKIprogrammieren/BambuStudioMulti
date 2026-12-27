@@ -14,6 +14,8 @@
 #include <winrt/windows.storage.provider.h>
 #include <winrt/windows.graphics.printing3d.h>
 
+#endif /* HAS_WIN10SDK */
+
 #include "FixModelByWin10.hpp"
 
 #include <atomic>
@@ -21,13 +23,16 @@
 #include <cstdint>
 #include <condition_variable>
 #include <exception>
+#include <mutex>
 #include <string>
 #include <thread>
 #include <utility>
 
 #include <boost/filesystem.hpp>
 #include <boost/nowide/convert.hpp>
+#include <boost/algorithm/string.hpp>
 #include <boost/nowide/cstdio.hpp>
+#include <boost/nowide/fstream.hpp>
 #include <boost/thread.hpp>
 
 #include "libslic3r/Model.hpp"
@@ -35,6 +40,7 @@
 #include "libslic3r/PresetBundle.hpp"
 #include "libslic3r/Format/3mf.hpp"
 #include "libslic3r/Win10ModelRepair.hpp"
+#include "HelperProgram.hpp"
 #include "../GUI/GUI.hpp"
 #include "../GUI/I18N.hpp"
 #include "../GUI/MsgDialog.hpp"
@@ -42,6 +48,8 @@
 #include <wx/msgdlg.h>
 #include <wx/progdlg.h>
 #include "libslic3r/Log.hpp"
+
+#ifdef HAS_WIN10SDK
 
 extern "C"{
 	// from rapi.h
@@ -430,6 +438,122 @@ bool fix_mesh_by_win10_sdk(const indexed_triangle_set& mesh,
 		}, error_message);
 }
 
+wxString take_repair_summary() { return {}; }
+
+#else /* HAS_WIN10SDK */
+
+namespace Slic3r {
+
+// bambustudiomulti: without the Windows service, e.g. on macOS, the own program MeshFixer does the
+// repair. Without this program there is no repair, as in the original.
+static std::mutex               s_summary_mutex;
+static std::vector<std::string> s_summary;
+
+static const std::string& mesh_fixer()
+{
+	static const std::string program = find_helper_program("meshfixer");
+	return program;
+}
+
+bool is_windows10() { return !mesh_fixer().empty(); }
+
+bool is_win10_model_repair_available() { return !mesh_fixer().empty(); }
+
+// STL keeps the coordinates exactly, OBJ keeps the shared points of the result.
+static void write_mesh_for_repair(const indexed_triangle_set& mesh, const std::string& path)
+{
+	boost::nowide::ofstream out(path, std::ios::binary);
+	const char header[80] = {};
+	const uint32_t count = uint32_t(mesh.indices.size());
+	out.write(header, sizeof(header));
+	out.write(reinterpret_cast<const char*>(&count), 4);
+	for (const auto& t : mesh.indices) {
+		char record[50] = {};
+		for (int k = 0; k < 3; ++k)
+			memcpy(record + 12 + 12 * k, mesh.vertices[t(k)].data(), 12);
+		out.write(record, sizeof(record));
+	}
+	out.close();
+	if (!out)
+		throw Slic3r::RuntimeError("cannot write " + path);
+}
+
+static bool read_repaired_mesh(const std::string& path, indexed_triangle_set& mesh)
+{
+	boost::nowide::ifstream in(path);
+	std::string line;
+	while (std::getline(in, line)) {
+		if (boost::starts_with(line, "v ")) {
+			const char* p = line.c_str() + 2;
+			float v[3];
+			for (float& c : v) {
+				c = float(string_to_double_decimal_point(std::string_view(p), nullptr));
+				p = strchr(p, ' ');
+				if (p == nullptr)
+					break;
+				++p;
+			}
+			mesh.vertices.emplace_back(v[0], v[1], v[2]);
+		} else if (boost::starts_with(line, "f ")) {
+			int a = 0, b = 0, c = 0;
+			if (sscanf(line.c_str() + 2, "%d %d %d", &a, &b, &c) != 3)
+				return false;
+			const int n = int(mesh.vertices.size());
+			if (a < 1 || b < 1 || c < 1 || a > n || b > n || c > n)
+				return false;
+			mesh.indices.emplace_back(a - 1, b - 1, c - 1);
+		}
+	}
+	return !mesh.indices.empty();
+}
+
+bool fix_mesh_by_win10_sdk(const indexed_triangle_set& mesh, indexed_triangle_set& repaired_mesh, Win10RepairProgressFn progress_callback,
+						   Win10RepairCancelFn cancel_callback, std::string* error_message)
+{
+	try {
+		if (mesh_fixer().empty())
+			throw Slic3r::RuntimeError(L("Repair failed."));
+		HelperFolder folder;
+		const std::string input = (folder.path / "model.stl").string(), output = (folder.path / "repaired.obj").string();
+		write_mesh_for_repair(mesh, input);
+		unsigned percent = 5;
+		std::vector<std::string> lines;
+		const bool finished = run_helper_program(mesh_fixer(), { input, output }, folder, [&]() {
+			if (cancel_callback && cancel_callback())
+				return false;
+			// the program does not report how far it is
+			if (progress_callback)
+				progress_callback(L("Repairing the model"), percent = std::min(percent + 1, 90u));
+			return true;
+		}, lines);
+		indexed_triangle_set result;
+		if (!finished || !read_repaired_mesh(output, result))
+			throw Slic3r::RuntimeError(L("Repair failed."));
+		repaired_mesh = std::move(result);
+		std::lock_guard<std::mutex> lock(s_summary_mutex);
+		for (const std::string& line : lines) // the list of changes
+			if (boost::starts_with(line, "\xE2\x80\xA2 "))
+				s_summary.push_back(line.substr(4));
+		return true;
+	} catch (const std::exception& ex) {
+		if (error_message)
+			*error_message = ex.what();
+		return false;
+	}
+}
+
+wxString take_repair_summary()
+{
+	std::vector<std::string> summary;
+	{
+		std::lock_guard<std::mutex> lock(s_summary_mutex);
+		std::swap(summary, s_summary);
+	}
+	return summary.empty() ? _L("nothing to repair") : GUI::from_u8(boost::algorithm::join(summary, ", "));
+}
+
+#endif /* HAS_WIN10SDK */
+
 class RepairCanceledException : public std::exception {
 public:
    const char* what() const throw() { return "Model repair has been canceled"; }
@@ -591,27 +715,3 @@ bool fix_model_by_win10_sdk_gui(ModelObject &model_object, int volume_idx, GUI::
 }
 
 } // namespace Slic3r
-
-#else /* HAS_WIN10SDK */
-
-#include "FixModelByWin10.hpp"
-#include "libslic3r/Win10ModelRepair.hpp"
-
-namespace Slic3r {
-
-bool is_windows10() { return false; }
-
-bool fix_model_by_win10_sdk_gui(ModelObject &, int, GUI::ProgressDialog &, const wxString &, std::string &) { return false; }
-
-bool is_win10_model_repair_available() { return false; }
-
-bool fix_mesh_by_win10_sdk(const indexed_triangle_set&, indexed_triangle_set&, Win10RepairProgressFn, Win10RepairCancelFn, std::string* error_message)
-{
-	if (error_message)
-		*error_message = "Windows 3D repair service is not available in this build.";
-	return false;
-}
-
-} // namespace Slic3r
-
-#endif /* HAS_WIN10SDK */

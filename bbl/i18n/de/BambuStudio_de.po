@@ -25723,8 +25723,6 @@ msgstr "Sieh dir die Meldungen in der Vorschau an."
 #~ msgid "Reload items"
 #~ msgstr "Elemente neu laden"
 
-#~ msgid "Repair"
-#~ msgstr "Reparieren"
 
 #~ msgid "Repair the model's meshes if it is non-manifold mesh"
 #~ msgstr "Reparieren Sie das Netz des Modells, wenn es sich nicht um ein Manifold-Netz handelt."
@@ -26611,3 +26609,39 @@ msgstr "Klicken, um ein anderes Filament zu wählen"
 
 msgid "Right click: edit or delete"
 msgstr "Rechtsklick: bearbeiten oder löschen"
+
+msgid "nothing to repair"
+msgstr "nichts zu reparieren"
+
+msgid "Repair"
+msgstr "Reparieren"
+
+msgid "Save as STEP"
+msgstr "Als STEP speichern"
+
+msgid "Save all objects as STEP"
+msgstr "Alle Objekte als STEP speichern"
+
+msgid "Recognizing surfaces"
+msgstr "Flächen werden erkannt"
+
+msgid "The conversion failed."
+msgstr "Die Umwandlung ist fehlgeschlagen."
+
+msgid "STEP file saved:"
+msgstr "STEP-Datei gespeichert:"
+
+msgid "The STEP file could not be saved."
+msgstr "Die STEP-Datei konnte nicht gespeichert werden."
+
+msgid "The model had holes and was repaired for the STEP file."
+msgstr "Das Modell hatte Löcher und wurde für die STEP-Datei repariert."
+
+msgid "Some surfaces are not perfect. Please check the file in your CAD program."
+msgstr "Einige Flächen sind nicht perfekt. Bitte prüfe die Datei in deinem CAD-Programm."
+
+msgid "The STEP converter is missing. Please update the app with the update script, it builds the converter from Mesh2STEP."
+msgstr "Der STEP-Umwandler fehlt. Bitte aktualisiere die App mit dem Update-Skript, es baut den Umwandler aus Mesh2STEP."
+
+msgid "Repairing the model"
+msgstr "Modell wird repariert"

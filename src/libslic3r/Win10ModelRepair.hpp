@@ -10,7 +10,7 @@ namespace Slic3r {
 using Win10RepairProgressFn = std::function<void(const char* message, unsigned progress)>;
 using Win10RepairCancelFn   = std::function<bool()>;
 
-// Builds without the Windows 10 SDK report the service as unavailable and never repair.
+// bambustudiomulti: builds without the Windows 10 SDK repair with the program MeshFixer, if it was built in.
 bool is_win10_model_repair_available();
 
 bool fix_mesh_by_win10_sdk(const indexed_triangle_set& mesh,

@@ -43,6 +43,7 @@ ToolRail::ToolRail(wxWindow *parent, StateGetter state, Action run)
         {"cut", "cut", _L("Cut apart"), {"Cut"}},
         {"split", "split", _L("Split up"), {"splitobjects", "splitvolumes"}},
         {"paint", "paint", _L("Painting"), {"Color Painting"}},
+        {"repair", "repair", _L("Repair"), {"repair"}}, // not in the original toolbar, see View3D::init
         {"flatten", "flatten", _L("On face"), {"Flatten"}, true},
         {"orient", "orient", _L("Orient part"), {"orient"}, true},
         {"text", "text", _L("Text"), {"Text"}, true},

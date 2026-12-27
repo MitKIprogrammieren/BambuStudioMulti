@@ -166,6 +166,7 @@
 // BBS
 #include "Widgets/SwitchButton.hpp"
 #include "FilamentTilePanel.hpp"
+#include "StepExport.hpp"
 #include "PrinterPicturePanel.hpp"
 #include "Widgets/ProgressDialog.hpp"
 #include "BBLStatusBar.hpp"
@@ -14927,6 +14928,8 @@ fs::path Plater::priv::get_export_file_path(GUI::FileType file_type)
     if (file_type == FT_3MF)
         // for 3mf take the path from the project filename, if any
         output_file = into_path(get_project_filename(".3mf"));
+    else if (file_type == FT_STEP && obj_idx >= 0 && obj_idx < int(this->model.objects.size()) && selection.is_single_full_object())
+        output_file = this->model.objects[obj_idx]->get_export_filename();
     else if (file_type == FT_STL) {
         if (obj_idx > 0 && obj_idx < this->model.objects.size() && selection.is_single_full_object()) {
             output_file = this->model.objects[obj_idx]->get_export_filename();
@@ -14983,6 +14986,7 @@ wxString Plater::priv::get_export_file(GUI::FileType file_type)
         case FT_3MF:
         case FT_GCODE:
         case FT_OBJ:
+        case FT_STEP:
             wildcard = file_wildcards(file_type);
         break;
         default:
@@ -15017,6 +15021,12 @@ wxString Plater::priv::get_export_file(GUI::FileType file_type)
         {
             output_file.replace_extension("obj");
             dlg_title = _L("Export OBJ file:");
+            break;
+        }
+        case FT_STEP:
+        {
+            output_file.replace_extension("step");
+            dlg_title = _L("Save as STEP");
             break;
         }
         default: break;
@@ -29352,6 +29362,68 @@ void Plater::export_stl(bool extended, bool selection_only, bool multi_stls)
 
     Slic3r::store_stl(path_u8.c_str(), &mesh, true);
 //    p->statusbar()->set_status_text(format_wxstr(_L("STL file exported to %s"), path));
+}
+
+void Plater::export_step(bool selection_only)
+{
+    if (p->model.objects.empty()) return;
+    if (find_mesh2step().empty()) {
+        MessageDialog(this, _L("The STEP converter is missing. Please update the app with the update script, it builds the converter from Mesh2STEP."), _L("Save as STEP"),
+                      wxICON_INFORMATION | wxOK).ShowModal();
+        return;
+    }
+
+    std::vector<std::pair<const ModelObject *, int>> parts; // instance -1: all
+    if (selection_only) {
+        for (const auto &[object, instance] : p->get_selection().get_selected_object_instances())
+            if (object >= 0 && object < int(p->model.objects.size())) parts.emplace_back(p->model.objects[object], instance);
+    } else
+        for (const ModelObject *object : p->model.objects) parts.emplace_back(object, -1);
+    if (parts.empty()) return;
+
+    wxString path = p->get_export_file(FT_STEP);
+    if (path.empty() || path == "<cancel>") return;
+    std::string path_u8 = into_u8(path);
+    if (!boost::iends_with(path_u8, ".step") && !boost::iends_with(path_u8, ".stp")) path_u8 += ".step";
+
+    TriangleMesh mesh;
+    {
+        wxBusyCursor wait;
+        for (const auto &[object, instance] : parts) {
+            const bool negative = std::any_of(object->volumes.begin(), object->volumes.end(), [](const ModelVolume *v) { return v->type() == ModelVolumeType::NEGATIVE_VOLUME; });
+            if (negative) {
+                mesh.merge(combine_mesh_fff(*object, instance, [this](const std::string &msg) { get_notification_manager()->push_general_error_notification(msg); }));
+                continue;
+            }
+            TriangleMesh volumes;
+            for (const ModelVolume *v : object->volumes)
+                if (v->is_model_part()) {
+                    TriangleMesh part(v->mesh());
+                    part.transform(v->get_matrix(), true);
+                    volumes.merge(part);
+                }
+            for (int i = 0; i < int(object->instances.size()); ++i)
+                if (instance < 0 || instance == i) {
+                    TriangleMesh copy(volumes);
+                    copy.transform(object->instances[i]->get_matrix(), true);
+                    mesh.merge(copy);
+                }
+        }
+        if (mesh.empty()) return;
+        if (parts.size() == 1) mesh.align_to_origin(); // like the STL export
+    }
+
+    wxString info;
+    switch (export_mesh_as_step(this, std::move(mesh), path_u8, info)) {
+    case StepExportResult::Done:
+        get_notification_manager()->push_notification(NotificationType::CustomNotification, NotificationManager::NotificationLevel::PrintInfoNotificationLevel,
+                                                      into_u8(_L("STEP file saved:") + " " + from_u8(path_u8) + "\n" + info));
+        break;
+    case StepExportResult::Failed:
+        MessageDialog(this, _L("The STEP file could not be saved.") + "\n" + info, _L("Save as STEP"), wxICON_ERROR | wxOK).ShowModal();
+        break;
+    case StepExportResult::Canceled: break;
+    }
 }
 
 //BBS: remove amf export

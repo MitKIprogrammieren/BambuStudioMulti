@@ -6476,7 +6476,12 @@ void TextureImportDialog::start_computation(bool auto_color, bool initial)
     settings.target_colors_num = auto_color ? 0 : (size_t)m_param_color_count;
     settings.smooth_weight     = m_param_smooth / 10.0;
     // Repair automatically where the Windows 3D repair service exists; elsewhere import the mesh as-is.
-    if (Slic3r::is_win10_model_repair_available()) {
+#ifdef _WIN32 // not with MeshFixer: textured meshes are open on purpose quite often
+    const bool repair = Slic3r::is_win10_model_repair_available();
+#else
+    const bool repair = false;
+#endif
+    if (repair) {
         settings.mesh_repair_decision = Slic3r::TexturePaintingSettings::MeshRepairDecision::RepairAndImport;
         settings.mesh_repair_callback = Slic3r::fix_mesh_by_win10_sdk;
     } else {

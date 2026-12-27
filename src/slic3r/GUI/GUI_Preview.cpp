@@ -6,6 +6,8 @@
 #include "GUI_Preview.hpp"
 #include "ToolRail.hpp"
 #include "GLToolbar.hpp"
+#include "GUI_ObjectList.hpp"
+#include "slic3r/Utils/FixModelByWin10.hpp"
 #include "GUI_App.hpp"
 #include "GUI.hpp"
 #include "I18N.hpp"
@@ -138,6 +140,12 @@ bool View3D::init(wxWindow* parent, Bed3D& bed, Model* model, DynamicPrintConfig
         this,
         [canvas](const std::string &name) {
             ToolRail::State state;
+            if (name == "repair") {
+                Plater *plater  = wxGetApp().plater();
+                state.available = is_windows10(); // means "repair is available"
+                state.enabled   = plater != nullptr && !canvas->get_selection().is_empty() && !canvas->get_selection().is_wipe_tower() && plater->can_fix_through_netfabb();
+                return state;
+            }
             const auto &toolbar = canvas->get_tool_bar();
             if (!toolbar || toolbar->get_item_id(name) < 0) return state;
             const auto item = toolbar->get_item(name);
@@ -148,6 +156,10 @@ bool View3D::init(wxWindow* parent, Bed3D& bed, Model* model, DynamicPrintConfig
             return state;
         },
         [this, canvas](const std::string &name) {
+            if (name == "repair") {
+                wxGetApp().obj_list()->fix_through_netfabb();
+                return;
+            }
             const int id = canvas->get_main_toolbar_item_id(name);
             if (id < 0) return;
             m_canvas_widget->SetFocus();

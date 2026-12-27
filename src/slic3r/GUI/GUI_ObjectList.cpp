@@ -7033,8 +7033,9 @@ void ObjectList::fix_through_netfabb()
         plater->get_partplate_list().notify_instance_update(obj_idx, 0);
         plater->sidebar().obj_list()->update_plate_values_for_items();
 
+        const wxString summary = take_repair_summary();
         if (res.empty())
-            succes_models.push_back(model_name);
+            succes_models.push_back(summary.empty() ? model_name : model_name + ": " + into_u8(summary));
         else
             failed_models.push_back({ model_name, res });
 
