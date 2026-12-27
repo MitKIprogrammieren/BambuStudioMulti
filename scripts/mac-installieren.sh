@@ -142,7 +142,7 @@ schritt "Baue Bambu Studio Multi"
   # Kurzfassung, damit nicht das ganze Protokoll verschickt werden muss
   sleep 1
   printf "\n---------- Kurzfassung zum Kopieren ----------\n"
-  grep -aE "^FAILED|: (fatal )?error: |^Undefined symbols|^ld: |^CMake Error" "$LOG" | cut -c1-300 | head -30
+  grep -aE "^FAILED|: (fatal )?error: |^Undefined symbols|^ld: |^CMake Error" "$LOG" | grep -av "warning:" | cut -c1-300 | head -30
   printf -- "----------------------------------------------\n"
   fehler "Der Bau ist fehlgeschlagen. Bitte nur die Kurzfassung schicken."
 }
