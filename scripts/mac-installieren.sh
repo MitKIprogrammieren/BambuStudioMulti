@@ -138,7 +138,14 @@ if [ "$SAUBER" = "1" ]; then
 fi
 
 schritt "Baue Bambu Studio Multi"
-./BuildMac.sh -s -x -a "$ARCH" -t "$MACOS_ZIEL"
+./BuildMac.sh -s -x -a "$ARCH" -t "$MACOS_ZIEL" || {
+  # Kurzfassung, damit nicht das ganze Protokoll verschickt werden muss
+  sleep 1
+  printf "\n---------- Kurzfassung zum Kopieren ----------\n"
+  grep -aE "^FAILED|: (fatal )?error: |^Undefined symbols|^ld: |^CMake Error" "$LOG" | cut -c1-300 | head -30
+  printf -- "----------------------------------------------\n"
+  fehler "Der Bau ist fehlgeschlagen. Bitte nur die Kurzfassung schicken."
+}
 
 GEBAUT="$REPO_DIR/build/$ARCH/BambuStudio/BambuStudio.app"
 [ -d "$GEBAUT" ] || fehler "Die App wurde nicht gefunden: $GEBAUT"

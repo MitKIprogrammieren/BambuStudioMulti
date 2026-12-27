@@ -85,10 +85,14 @@ int nearest(double value, std::initializer_list<int> steps)
     return best;
 }
 
+// Values per nozzle are registered as "key#0". The const overload is named explicitly: a plain 0 would
+// also match the overload that takes a Page** (an error for clang, accepted by gcc).
+Field *field_of(const Tab *tab, const std::string &key) { return tab->get_field(key, 0); }
+
 // Reads the shown value, so values per nozzle are those of the selected nozzle.
 bool read_number(Tab *tab, const std::string &key, double &value)
 {
-    Field *field = tab->get_field(key, 0);
+    Field *field = field_of(tab, key);
     if (field == nullptr) return false;
     const boost::any &any = field->get_value();
     if (const int *i = boost::any_cast<int>(&any))
@@ -110,7 +114,7 @@ void set_options(Tab *tab, std::vector<std::pair<std::string, boost::any>> value
 {
     wxTheApp->CallAfter([tab, values = std::move(values)]() {
         for (const auto &[key, value] : values) {
-            Field *field = tab->get_field(key, 0); // 0: values per nozzle are registered as "key#0"
+            Field *field = field_of(tab, key);
             if (field == nullptr) return;
             field->set_value(value, false);
             field->field_changed();
@@ -184,7 +188,7 @@ PictureSettingsPanel::Number PictureSettingsPanel::field_number(const std::strin
 {
     double value = 0., first = 0.;
     read_number(m_tab, key, value);
-    const ConfigOptionDef &def    = m_tab->get_field(key, 0)->m_opt;
+    const ConfigOptionDef &def    = field_of(m_tab, key)->m_opt;
     const bool             whole  = def.type == coInt || def.type == coInts;
     const bool             linked = !follow.empty() && read_number(m_tab, follow, first) && same(first, value);
     Number result = number(key, title, value, unit, whole, values, step, std::max(0., double(def.min)), def.max);
