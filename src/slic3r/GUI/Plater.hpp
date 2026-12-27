@@ -468,6 +468,9 @@ public:
     // BBS: save & backup
     int load_project(wxString const & filename = "", wxString const & originfile = "-");
     int save_project(bool saveAs = false);
+    // bambustudiomulti: printer profile, process and bed below the pictures belong to the current plate
+    void follow_plate_printer();
+    void adopt_selected_printer_profile();
     int open_project_with_settings(); // bambustudiomulti: ignores "geometry only" for this one file
     int save_copy_without_assignments(); // bambustudiomulti: e.g. for MakerWorld, the project stays as it is
     //BBS download project by project id

@@ -171,7 +171,9 @@ std::vector<PrinterPicturePanel::Tile> PrinterPicturePanel::collect() const
         tile.dev_id   = dev_id;
         tile.dev_name = obj->get_dev_name();
         tile.picture  = picture_path(obj);
-        tile.online   = obj->is_online();
+        // printers in the own network announce themselves, which is faster than the account's list
+        MachineObject *local = dev->get_local_machine(dev_id);
+        tile.online          = obj->is_online() || (local != nullptr && local->is_online());
         if (!tile.online)
             tile.status.clear(); // the grey dot and the pale picture say it
         else if (obj->is_in_printing())

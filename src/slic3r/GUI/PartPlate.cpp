@@ -143,7 +143,7 @@ namespace GUI {
 
 std::array<float, 4> PartPlate::SELECT_COLOR		= { 0.2666f, 0.2784f, 0.2784f, 1.0f }; //{ 0.4196f, 0.4235f, 0.4235f, 1.0f };
 std::array<float, 4> PartPlate::UNSELECT_COLOR		= { 0.82f, 0.82f, 0.82f, 1.0f };
-std::array<float, 4> PartPlate::UNSELECT_DARK_COLOR		= { 0.384f, 0.384f, 0.412f, 1.0f };
+std::array<float, 4> PartPlate::UNSELECT_DARK_COLOR		= { 0.212f, 0.227f, 0.220f, 1.0f };
 std::array<float, 4> PartPlate::DEFAULT_COLOR		= { 0.5f, 0.5f, 0.5f, 1.0f };
 std::array<float, 4> PartPlate::LINE_TOP_COLOR		= { 0.89f, 0.89f, 0.89f, 1.0f };
 std::array<float, 4> PartPlate::LINE_TOP_DARK_COLOR		= { 0.431f, 0.431f, 0.463f, 1.0f };
@@ -2789,8 +2789,9 @@ Vec3d PartPlate::get_center_origin()
 		origin(0) = m_origin.x() + m_width / 2.0;
 		origin(1) = m_origin.y() + m_depth / 2.0;
 	} else {
-		origin(0) = (m_bounding_box.min(0) + m_bounding_box.max(0)) / 2;//m_origin.x() + m_width / 2;
-		origin(1) = (m_bounding_box.min(1) + m_bounding_box.max(1)) / 2; //m_origin.y() + m_depth / 2;
+		// the centre of the visible bed, which may be smaller than the plate
+		origin(0) = (m_bounding_box.min(0) + m_bounding_box.max(0) + m_assigned_label_shift.x()) / 2;//m_origin.x() + m_width / 2;
+		origin(1) = (m_bounding_box.min(1) + m_bounding_box.max(1) + m_assigned_label_shift.y()) / 2; //m_origin.y() + m_depth / 2;
 	}
 	origin(2) = m_origin.z();
 
@@ -2893,8 +2894,11 @@ void PartPlate::update_assigned_bed_area(const Pointfs &raw_shape)
 	Pointfs     rects;
 	std::string size_text;
 	Vec2d       label_shift = Vec2d::Zero(); // name, icons and number stay next to the smaller bed
-	if (!get_assigned_printer_preset().empty() && raw_shape.size() >= 3) {
-		const Preset *preset = wxGetApp().preset_bundle->printers.find_preset(m_assigned_printer_preset, false);
+	if (m_plater != nullptr && printer_per_plate_enabled() && raw_shape.size() >= 3 && wxGetApp().preset_bundle != nullptr) {
+		// a plate without a printer uses the selected profile
+		const bool    assigned = !get_assigned_printer_preset().empty();
+		const Preset *preset   = assigned ? wxGetApp().preset_bundle->printers.find_preset(m_assigned_printer_preset, false) :
+		                                    &wxGetApp().preset_bundle->printers.get_edited_preset();
 		const ConfigOptionPoints *area = preset ? preset->config.option<ConfigOptionPoints>("printable_area") : nullptr;
 		if (area && area->values.size() >= 3) {
 			BoundingBoxf big(raw_shape);
@@ -2904,7 +2908,7 @@ void PartPlate::update_assigned_bed_area(const Pointfs &raw_shape)
 			const double xs = std::min(x1, x0 + w_small), ys = std::min(y1, y0 + h_small);
 			char buf[64];
 			snprintf(buf, sizeof(buf), "%.0f×%.0f", w_small, h_small);
-			size_text = buf;
+			if (assigned) size_text = buf;
 			auto add_rect = [&rects](double ax, double ay, double bx, double by) {
 				rects.push_back(Vec2d(ax, ay)); rects.push_back(Vec2d(bx, ay));
 				rects.push_back(Vec2d(bx, by)); rects.push_back(Vec2d(ax, by));

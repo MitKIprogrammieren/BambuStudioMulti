@@ -7,7 +7,8 @@ Dieser Fork von Bambu Studio ergänzt eine Druckerzuteilung pro Platte. Jede Pla
 1. **Drucker zuteilen:** Klick im Tab „Vorbereiten“ auf das Zahnrad über einer Platte. Ganz oben im Dialog steht jetzt **Drucker**. Dort wählst du einen deiner Drucker (gebunden oder im LAN) oder „Kein Drucker zugeteilt“.
 2. Der zugeteilte Drucker steht danach direkt über der Platte neben dem Plattennamen, mit der Größe seines Druckbetts (z. B. `→ P2S Büro · 256×256`).
    Ist das Druckbett kleiner als das des Projekt-Druckers, wird der Rest der Platte grau als Sperrbereich dargestellt. Objekte, die hineinragen, gelten sofort als „außerhalb“.
-   Tipp: Wähle als Drucker des Projekts den mit dem größten Druckbett. Dann haben alle Platten genug Platz.
+   Alle Platten bekommen automatisch so viel Platz wie das größte Druckbett im Projekt.
+   Die Einstellungen in der Seitenleiste gehören immer zur gewählten Platte: Profil, Düse und Prozess wechseln mit. Geänderte Prozess-Einstellungen merkt sich die App pro Druckerprofil, bis sie beendet wird.
 3. **Senden:** Öffne oben rechts das Menü am Druckknopf und wähle **An zugewiesene Drucker senden**. Klick dann auf den Knopf.
 
 Ablauf pro Platte:

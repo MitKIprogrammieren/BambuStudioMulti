@@ -940,6 +940,7 @@ public:
     }
 
     int get_curr_plate_index() const { return m_current_plate; }
+    const Pointfs &get_layout_shape() const { return m_shape; } // bambustudiomulti: space of every plate, the largest bed in the project
     PartPlate* get_curr_plate() { return m_plate_list[m_current_plate]; }
     const PartPlate *get_curr_plate() const { return m_plate_list[m_current_plate]; }
     // Accessor for the virtual (unprintable) plate used to park off-bed instances.

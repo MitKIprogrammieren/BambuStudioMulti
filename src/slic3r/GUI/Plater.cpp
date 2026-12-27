@@ -6398,6 +6398,7 @@ void Sidebar::update_presets(Preset::Type preset_type)
 
     case Preset::TYPE_PRINTER:
     {
+        if (p->plater) p->plater->adopt_selected_printer_profile();
         update_all_preset_comboboxes();
         p->show_preset_comboboxes();
 
@@ -10593,6 +10594,13 @@ public:
     wxTimer *m_assigned_watchdog = nullptr; // detects slices that never started
     // set while the printer preset is switched by the assigned send run: keep objects on their plates
     bool m_keep_plate_layout = false;
+    // Process settings per printer profile, so that changing the plate back and forth loses nothing (this session only)
+    struct ProcessSetup { std::string preset; DynamicPrintConfig changes; };
+    std::map<std::string, ProcessSetup> m_process_setups;
+    bool m_switching_profile = false; // the plater takes over the new configuration in one step at the end
+    bool switch_printer_profile(const std::string &wanted);
+    // The space every plate gets: the largest bed of all printers in the project
+    void plate_space(Pointfs &shape, double &height) const;
     void assigned_send_step();
     void assigned_send_after_slice();
     void assigned_send_plate(int plate_idx);
@@ -22805,6 +22813,11 @@ void Plater::priv::set_bed_shape(const Pointfs       &shape,
     Pointfs prev_wrapping_exclude_areas = partplate_list.get_wrapping_exclude_area();
     new_shape |= (height_to_lid != prev_height_lid) || (height_to_rod != prev_height_rod) || (prev_exclude_areas != exclude_areas)
         || (prev_wrapping_exclude_areas != wrapping_exclude_areas);
+    // bambustudiomulti: all plates share the largest bed, each one shows only the part of its own printer
+    Pointfs layout_shape  = shape;
+    double  layout_height = printable_height;
+    plate_space(layout_shape, layout_height);
+    new_shape |= layout_shape != partplate_list.get_layout_shape();
     if (!new_shape && partplate_list.get_logo_texture_filename() != custom_texture) {
         partplate_list.update_logo_texture_filename(custom_texture);
     }
@@ -22816,12 +22829,13 @@ void Plater::priv::set_bed_shape(const Pointfs       &shape,
         // BBS: to be checked
         Vec3d max = bed.printable_bounding_box().max;
         Vec3d min = bed.printable_bounding_box().min;
-        double z = config->opt_float("printable_height");
+        double z = std::max(double(config->opt_float("printable_height")), layout_height);
+        const Vec2d extra = BoundingBoxf(layout_shape).size() - BoundingBoxf(shape).size();
 
         // bambustudiomulti: remember on which plate every instance sits (plate-local position)
         struct KeptInstance { ModelInstance *inst; int plate; Vec3d local; };
         std::vector<KeptInstance> kept;
-        if (m_keep_plate_layout) {
+        if (m_keep_plate_layout || (PartPlate::printer_per_plate_enabled() && (layout_shape != shape || partplate_list.get_layout_shape() != shape))) {
             for (int o = 0; o < (int)model.objects.size(); ++o)
                 for (int i = 0; i < (int)model.objects[o]->instances.size(); ++i) {
                     int plate_idx = partplate_list.find_instance_belongs(o, i);
@@ -22833,10 +22847,17 @@ void Plater::priv::set_bed_shape(const Pointfs       &shape,
                 }
         }
 
-        partplate_list.reset_size(max.x() - min.x() - Bed3D::Axes::DefaultTipRadius, max.y() - min.y() - Bed3D::Axes::DefaultTipRadius, z);
-        partplate_list.set_shapes(shape, exclude_areas, wrapping_exclude_areas, extruder_areas, extruder_heights, custom_texture, height_to_lid, height_to_rod);
+        partplate_list.reset_size(max.x() - min.x() - Bed3D::Axes::DefaultTipRadius + extra.x(), max.y() - min.y() - Bed3D::Axes::DefaultTipRadius + extra.y(), z);
+        partplate_list.set_shapes(layout_shape, exclude_areas, wrapping_exclude_areas, extruder_areas, extruder_heights, custom_texture, height_to_lid, height_to_rod);
 
-        if (!kept.empty()) {
+        // nothing moved: leave the plates alone, their slicing results stay valid
+        const bool moved = std::any_of(kept.begin(), kept.end(), [this](const KeptInstance &k) {
+            PartPlate *plate = partplate_list.get_plate(k.plate);
+            if (!plate) return false;
+            const Vec3d d = plate->get_origin() + k.local - k.inst->get_offset();
+            return std::abs(d.x()) > 1e-3 || std::abs(d.y()) > 1e-3;
+        });
+        if (moved) {
             for (const KeptInstance &k : kept) {
                 if (PartPlate *plate = partplate_list.get_plate(k.plate)) {
                     Vec3d pos = plate->get_origin() + k.local;
@@ -22863,6 +22884,25 @@ void Plater::priv::set_bed_shape(const Pointfs       &shape,
         if (q)
             q->on_plate_layout_changed();
     }
+}
+
+void Plater::priv::plate_space(Pointfs &shape, double &height) const
+{
+    if (shape.size() < 3 || !PartPlate::printer_per_plate_enabled() || wxGetApp().preset_bundle == nullptr) return;
+    const BoundingBoxf own(shape);
+    BoundingBoxf       all = own;
+    for (PartPlate *plate : const_cast<PartPlateList &>(partplate_list).get_plate_list()) {
+        if (plate == nullptr || plate->get_assigned_printer_preset().empty()) continue;
+        const Preset *preset = wxGetApp().preset_bundle->printers.find_preset(plate->get_assigned_printer_preset(), false);
+        if (preset == nullptr) continue;
+        if (const auto *area = preset->config.option<ConfigOptionPoints>("printable_area"); area && area->values.size() >= 3) {
+            const Vec2d size = BoundingBoxf(area->values).size(); // beds are aligned at the front left corner
+            all.max.x() = std::max(all.max.x(), own.min.x() + size.x());
+            all.max.y() = std::max(all.max.y(), own.min.y() + size.y());
+        }
+        if (const auto *h = preset->config.option<ConfigOptionFloat>("printable_height")) height = std::max(height, h->value);
+    }
+    if (all.max != own.max) shape = {all.min, Vec2d(all.max.x(), all.min.y()), all.max, Vec2d(all.min.x(), all.max.y())};
 }
 
 bool Plater::priv::can_delete() const
@@ -25363,6 +25403,7 @@ int Plater::load_project(wxString const &filename2,
 
     BOOST_LOG_TRIVIAL(info) << "load project done";
     m_loading_project = false;
+    CallAfter([this]() { follow_plate_printer(); });
 
     // only pop up in 3mf
     if (!import_as_model && !this->m_exported_file && !this->m_only_gcode){
@@ -28387,7 +28428,17 @@ static std::string bsm_printer_preset_for_machine(MachineObject *obj)
         return selected.name;
     if (Preset *preset = get_printer_preset(obj))
         return preset->name;
-    // nozzle information may be missing while the printer is offline: match the model only
+    // Nozzle information is missing while the printer is offline: take the profile this printer had last,
+    // then the 0.4 nozzle, then any profile of the model.
+    const std::string last = wxGetApp().app_config->get("printer_profiles", obj->get_dev_id());
+    if (Preset *preset = last.empty() ? nullptr : bundle->printers.find_preset(last, false);
+        preset && preset->get_current_printer_type(bundle) == machine_type)
+        return preset->name;
+    for (auto it = bundle->printers.begin(); it != bundle->printers.end(); ++it) {
+        if (it->is_system && it->is_visible && it->get_current_printer_type(bundle) == machine_type &&
+            it->config.opt_string("printer_variant") == "0.4")
+            return it->name;
+    }
     for (auto it = bundle->printers.begin(); it != bundle->printers.end(); ++it) {
         if (it->is_system && it->is_visible && it->get_current_printer_type(bundle) == machine_type)
             return it->name;
@@ -28401,6 +28452,7 @@ void Plater::assign_printer_to_plate(int plate_idx, const std::string &dev_id, c
     if (!plate) return;
     if (dev_id.empty()) {
         plate->clear_assigned_printer();
+        set_bed_shape();
         p->partplate_list.update_assigned_bed_areas();
         update();
         return;
@@ -28417,16 +28469,80 @@ void Plater::assign_printer_to_plate(int plate_idx, const std::string &dev_id, c
         return;
     }
     plate->set_assigned_printer(dev_id, dev_name, preset_name);
-    // All plates go to the same model: use its profile, so that bed, nozzle and settings are the real ones.
-    // With different printers the selected profile stays and is switched per plate when sending.
-    bool same_model = true;
-    for (PartPlate *other : p->partplate_list.get_plate_list())
-        if (other && other->get_assigned_printer_preset() != preset_name) same_model = false;
-    if (same_model && !p->m_assigned_run.active && wxGetApp().preset_bundle->printers.get_selected_preset_name() != preset_name)
-        wxGetApp().get_tab(Preset::TYPE_PRINTER)->select_preset(preset_name); // asks about unsaved changes by itself
+    wxGetApp().app_config->set("printer_profiles", dev_id, preset_name);
+    set_bed_shape(); // another printer may need more or less space
+    if (plate_idx == p->partplate_list.get_curr_plate_index()) follow_plate_printer();
     p->partplate_list.update_assigned_bed_areas();
     update();
     if (p->main_frame) p->main_frame->update_slice_print_status(MainFrame::eEventPlateUpdate);
+}
+
+// Selects a printer profile without losing changed process settings: they are remembered for the old
+// profile, and those of the new one come back. The plater sees only the final configuration.
+bool Plater::priv::switch_printer_profile(const std::string &wanted)
+{
+    PresetBundle *bundle = wxGetApp().preset_bundle;
+    const std::string old = bundle->printers.get_selected_preset_name();
+    if (old == wanted) return true;
+    if (m_switching_profile || bundle->printers.find_preset(wanted, false) == nullptr) return false;
+
+    ProcessSetup setup;
+    setup.preset = bundle->prints.get_selected_preset_name();
+    if (bundle->prints.current_is_dirty()) {
+        setup.changes.apply_only(bundle->prints.get_edited_preset().config, bundle->prints.current_dirty_options(), true);
+        bundle->prints.discard_current_changes();
+    }
+
+    Tab *print_tab      = wxGetApp().get_tab(Preset::TYPE_PRINT);
+    m_keep_plate_layout = true;
+    m_switching_profile = true;
+    wxGetApp().get_tab(Preset::TYPE_PRINTER)->select_preset(wanted); // still asks about a changed printer or filament profile
+    const bool ok = bundle->printers.get_selected_preset_name() == wanted;
+    if (ok) m_process_setups[old] = setup;
+
+    const ProcessSetup *restore = &setup; // cancelled: everything as before
+    if (ok) {
+        const auto it = m_process_setups.find(wanted);
+        restore       = it == m_process_setups.end() ? nullptr : &it->second;
+    }
+    if (restore != nullptr) {
+        const Preset *preset = bundle->prints.find_preset(restore->preset, false);
+        if (preset != nullptr && preset->is_compatible) {
+            if (bundle->prints.get_selected_preset_name() != restore->preset) print_tab->select_preset(restore->preset);
+            if (!restore->changes.empty()) print_tab->load_config(restore->changes);
+        }
+    }
+    m_switching_profile = false;
+    q->on_config_change(bundle->full_config());
+    q->CallAfter([this]() { m_keep_plate_layout = false; });
+    return ok;
+}
+
+void Plater::follow_plate_printer()
+{
+    if (p->m_assigned_run.active || p->m_switching_profile || m_loading_project) return;
+    PartPlate *plate = p->partplate_list.get_curr_plate();
+    if (plate == nullptr || plate->get_assigned_printer_preset().empty()) return;
+    p->switch_printer_profile(plate->get_assigned_printer_preset());
+}
+
+// The user picked another nozzle (or a user profile) of the same printer model: that is now the
+// profile of this printer, on every plate it is assigned to.
+void Plater::adopt_selected_printer_profile()
+{
+    if (p->m_assigned_run.active || p->m_switching_profile || m_loading_project || !PartPlate::printer_per_plate_enabled()) return;
+    PresetBundle *bundle = wxGetApp().preset_bundle;
+    PartPlate *   plate  = p->partplate_list.get_curr_plate();
+    if (bundle == nullptr || plate == nullptr || !plate->has_assigned_printer()) return;
+    Preset &selected = bundle->printers.get_selected_preset();
+    Preset *assigned = bundle->printers.find_preset(plate->get_assigned_printer_preset(), false);
+    if (assigned == nullptr || assigned->name == selected.name ||
+        assigned->get_current_printer_type(bundle) != selected.get_current_printer_type(bundle))
+        return;
+    const std::string dev_id = plate->get_assigned_dev_id(), name = selected.name;
+    for (PartPlate *other : p->partplate_list.get_plate_list())
+        if (other && other->get_assigned_dev_id() == dev_id) other->set_assigned_printer(dev_id, other->get_assigned_dev_name(), name);
+    wxGetApp().app_config->set("printer_profiles", dev_id, name);
 }
 
 bool Plater::has_any_assigned_plate() const
@@ -28460,6 +28576,8 @@ void Plater::set_printer_per_plate(bool enable)
     PartPlate::set_printer_per_plate_enabled(enable);
     for (PartPlate *plate : p->partplate_list.get_plate_list())
         if (plate) plate->refresh_plate_name();
+    set_bed_shape();
+    if (enable) follow_plate_printer();
     p->partplate_list.update_assigned_bed_areas();
     if (p->main_frame) {
         int &select = p->main_frame->m_print_select;
@@ -28603,8 +28721,8 @@ void Plater::priv::assigned_send_step()
             return;
         }
         assigned_send_set_status(m_assigned_run.pos, _L("switching printer profile"));
+        switch_printer_profile(wanted);
         m_keep_plate_layout = true;
-        wxGetApp().get_tab(Preset::TYPE_PRINTER)->select_preset(wanted);
         if (bundle->printers.get_selected_preset_name() != wanted) {
             // the user cancelled the profile change (e.g. unsaved changes dialog)
             m_keep_plate_layout = false;
@@ -28729,9 +28847,7 @@ void Plater::priv::assigned_send_finish(bool aborted)
     PresetBundle *bundle = wxGetApp().preset_bundle;
     const std::string original = m_assigned_run.original_printer_preset;
     if (!original.empty() && bundle->printers.get_selected_preset_name() != original && bundle->printers.find_preset(original, false)) {
-        m_keep_plate_layout = true;
-        wxGetApp().get_tab(Preset::TYPE_PRINTER)->select_preset(original);
-        q->CallAfter([this]() { m_keep_plate_layout = false; });
+        switch_printer_profile(original);
     }
     main_frame->request_select_tab(MainFrame::TabPosition::tp3DEditor);
     wxString msg;
@@ -30783,6 +30899,7 @@ void Plater::config_change_notification(const DynamicPrintConfig &config, const 
 
 void Plater::on_config_change(const DynamicPrintConfig &config)
 {
+    if (p->m_switching_profile) return; // taken over at the end of switch_printer_profile()
     if (wxGetApp().plater_on_config_change_suspended()) {
         static int s_perf_on_config_change_skip_left = 12;
         if (s_perf_on_config_change_skip_left > 0) {
@@ -32099,6 +32216,7 @@ int Plater::select_plate(int plate_index, bool need_slice)
     {
         //select successfully
         p->partplate_list.update_slice_context_to_current_plate(p->background_process);
+        follow_plate_printer(); // before the configuration is applied, otherwise a finished slice would be lost
         p->preview->update_gcode_result(p->partplate_list.get_current_slice_result());
         p->update_print_volume_state();
 
@@ -32603,6 +32721,7 @@ int Plater::select_plate_by_hover_id(int hover_id, bool right_click, bool isModi
         {
             //select successfully
             p->partplate_list.update_slice_context_to_current_plate(p->background_process);
+            follow_plate_printer();
             p->preview->update_gcode_result(p->partplate_list.get_current_slice_result());
             p->update_print_volume_state();
 
