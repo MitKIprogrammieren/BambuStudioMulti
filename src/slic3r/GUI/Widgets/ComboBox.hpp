@@ -56,6 +56,8 @@ public:
     void SetSelection(int n) override;
 
     void SelectAndNotify(int n);
+    // bambustudiomulti: opens the list below a part of another window; works while the combo box is hidden
+    void PopupBelow(wxWindow *window, const wxRect &rect);
 
     virtual void Rescale() override;
 

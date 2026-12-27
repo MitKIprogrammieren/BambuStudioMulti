@@ -151,6 +151,10 @@ private:
     friend class ComboBox;
     void messureSize();
     void autoPosition();
+    // bambustudiomulti: opens below this window instead of the parent, which may be hidden
+    wxWindow *anchorWindow = nullptr;
+    wxRect    anchorRect;
+    wxWindow *displayWindow() const { return anchorWindow ? anchorWindow : GetParent(); }
     void fitWidthToDisplay(wxSize &size);
 
     // some useful events

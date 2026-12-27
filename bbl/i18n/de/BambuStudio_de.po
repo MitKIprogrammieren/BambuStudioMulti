@@ -26593,3 +26593,21 @@ msgstr "Seiten tauschen"
 
 msgid "Settings and tools change places"
 msgstr "Einstellungen und Werkzeuge tauschen die Plätze"
+
+msgid "Fetch from AMS"
+msgstr "Vom AMS holen"
+
+msgid "not in AMS"
+msgstr "nicht im AMS"
+
+msgid "Show the filaments as a list with all options"
+msgstr "Filamente als Liste mit allen Optionen zeigen"
+
+msgid "Click to change the color"
+msgstr "Klicken, um die Farbe zu ändern"
+
+msgid "Click to choose another filament"
+msgstr "Klicken, um ein anderes Filament zu wählen"
+
+msgid "Right click: edit or delete"
+msgstr "Rechtsklick: bearbeiten oder löschen"

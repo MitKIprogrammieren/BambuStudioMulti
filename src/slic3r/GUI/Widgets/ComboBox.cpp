@@ -362,9 +362,26 @@ void ComboBox::DoSetItemClientData(unsigned int n, void *data)
         items[n].data = data;
 }
 
+void ComboBox::PopupBelow(wxWindow *window, const wxRect &rect)
+{
+    if (!IsEnabled() || drop_down || !drop.HasDismissLongTime()) return;
+    drop.anchorWindow = window;
+    drop.anchorRect   = rect;
+    drop.need_sync    = true; // the width depends on the place
+    drop.autoPosition();
+    drop_down = true;
+    drop.Popup(&drop);
+    wxCommandEvent e(wxEVT_COMBOBOX_DROPDOWN);
+    GetEventHandler()->ProcessEvent(e);
+}
+
 void ComboBox::mouseDown(wxMouseEvent &event)
 {
     if (!IsEnabled()) { return; } /*on mac, the event may triggered even disabled*/
+    if (drop.anchorWindow != nullptr) {
+        drop.anchorWindow = nullptr;
+        drop.need_sync    = true;
+    }
 
     SetFocus();
     if (drop_down) {

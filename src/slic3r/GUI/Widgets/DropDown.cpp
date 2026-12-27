@@ -632,13 +632,13 @@ void DropDown::messureSize()
     if (iconSize.y > szContent.y) szContent.y = iconSize.y;
     szContent.y += 10;
     if (count > (size_t)max_visible_rows) szContent.x += 6;
-    if (GetParent() && group.IsEmpty()) {
+    if (GetParent() && group.IsEmpty() && anchorWindow == nullptr) { // a hidden parent has no useful width
         auto x = GetParent()->GetSize().x;
         if (x > 0 && (!use_content_width || x > szContent.x))
             szContent.x = x;
     }
     rowSize = szContent;
-    if (limit_max_content_width) {
+    if (limit_max_content_width || anchorWindow != nullptr) {
         // Fixed cap: a cap relative to the control cuts normal names in narrow controls,
         // while very long user preset names still need a limit.
         const int max_w = GetParent()->FromDIP(400);
@@ -702,8 +702,8 @@ void DropDown::autoPosition()
         off.x -= 12;
         off.y = 0;
     } else {
-        pos = GetParent()->ClientToScreen(wxPoint(0, 0));
-        off = GetParent()->GetSize();
+        pos = anchorWindow ? anchorWindow->ClientToScreen(anchorRect.GetTopLeft()) : GetParent()->ClientToScreen(wxPoint(0, 0));
+        off = anchorWindow ? anchorRect.GetSize() : GetParent()->GetSize();
         pos.y -= 6;
         off.x = 0;
         off.y += 12;
@@ -724,7 +724,7 @@ void DropDown::autoPosition()
     fitWidthToDisplay(size);
     if (GetPosition().y > pos.y) {
         // may exceed
-        auto drect = wxDisplay(GetParent()).GetGeometry();
+        auto drect = wxDisplay(displayWindow()).GetGeometry();
         if (GetPosition().y + size.y + 10 > drect.GetBottom()) {
             if (use_content_width && count <= (size_t)max_visible_rows) size.x += 6;
             size.y = drect.GetBottom() - GetPosition().y - 10;
@@ -749,9 +749,9 @@ void DropDown::fitWidthToDisplay(wxSize &size)
 {
     // The list and its group list sit side by side, and the group list moves to the left only
     // when the left side has room, so the pair can pass the display right edge.
-    if (!use_content_width)
+    if (!use_content_width && anchorWindow == nullptr)
         return;
-    const wxRect drect = wxDisplay(GetParent()).GetGeometry();
+    const wxRect drect = wxDisplay(displayWindow()).GetGeometry();
     const int    avail = std::max(drect.GetRight() - GetPosition().x - 10, FromDIP(120));
     const int    width = std::min(fit_width, avail);
     if (width == rowSize.x)

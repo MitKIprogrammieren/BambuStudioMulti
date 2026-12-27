@@ -341,6 +341,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/ParamsPanel.cpp
     GUI/PictureSettingsPanel.cpp
     GUI/PictureSettingsPanel.hpp
+    GUI/FilamentTilePanel.cpp
+    GUI/FilamentTilePanel.hpp
     GUI/PrinterPicturePanel.cpp
     GUI/PrinterPicturePanel.hpp
     GUI/ToolRail.cpp

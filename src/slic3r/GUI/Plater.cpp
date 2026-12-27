@@ -165,6 +165,7 @@
 #include "Gizmos/GLGizmoSVG.hpp" // Drop SVG file
 // BBS
 #include "Widgets/SwitchButton.hpp"
+#include "FilamentTilePanel.hpp"
 #include "PrinterPicturePanel.hpp"
 #include "Widgets/ProgressDialog.hpp"
 #include "BBLStatusBar.hpp"
@@ -983,6 +984,9 @@ struct Sidebar::priv
     bool         m_last_is_bbl  = true;
     NozzleLayout m_last_layout  = NozzleLayout::DualExtruder;
     bool         printer_details_folded() const;
+    // bambustudiomulti: filaments as colour tiles, the original rows are folded away
+    FilamentTilePanel *filament_tiles = nullptr;
+    std::vector<FilamentTilePanel::Tile> collect_filament_tiles() const;
     void         refresh_printer_details();
     void update_extruder_panel();
     void open_extruder_settings_dialog();
@@ -1374,6 +1378,82 @@ void Sidebar::priv::layout_printer(bool isBBL, NozzleLayout layout)
 bool Sidebar::priv::printer_details_folded() const
 {
     return printer_pictures != nullptr && printer_pictures->has_printers() && !printer_pictures->details_open();
+}
+
+std::vector<FilamentTilePanel::Tile> Sidebar::priv::collect_filament_tiles() const
+{
+    std::vector<FilamentTilePanel::Tile> tiles;
+    PresetBundle *bundle = wxGetApp().preset_bundle;
+    if (bundle == nullptr) return tiles;
+    const auto *colors = bundle->project_config.option<ConfigOptionStrings>("filament_colour");
+    const auto *multi  = bundle->project_config.option<ConfigOptionStrings>("filament_multi_colour");
+
+    std::vector<int> used;
+    if (PartPlate *plate = plater->get_partplate_list().get_curr_plate()) used = plate->get_extruders(true); // from 1
+
+    // The project does not store slots. As the original's badge: same filament and colour in the connected printer.
+    MachineObject *obj = nullptr;
+    if (auto *dev = wxGetApp().getDeviceManager(); dev != nullptr && plater->is_same_printer_for_connected_and_selected(false)) obj = dev->get_selected_machine();
+    std::set<int> taken; // two equal filaments get two slots if there are two
+
+    for (const PlaterPresetComboBox *combo : combos_filament) {
+        FilamentTilePanel::Tile tile;
+        const int idx = combo != nullptr ? combo->get_filament_idx() : -1;
+        if (idx < 0 || size_t(idx) >= bundle->filament_presets.size()) {
+            tiles.push_back(tile); // keeps tile and row numbers equal
+            continue;
+        }
+        const std::string color = colors != nullptr && size_t(idx) < colors->values.size() ? colors->values[idx] : std::string();
+        if (multi != nullptr && size_t(idx) < multi->values.size()) {
+            std::vector<std::string> parts;
+            boost::split(parts, multi->values[idx], boost::is_any_of(" "), boost::token_compress_on);
+            for (const std::string &part : parts)
+                if (wxColour c(from_u8(part)); !part.empty() && c.IsOk()) tile.colors.push_back(c);
+        }
+        if (tile.colors.size() < 2) {
+            tile.colors.clear();
+            if (wxColour c(from_u8(color)); !color.empty() && c.IsOk()) tile.colors.push_back(c);
+        }
+
+        const std::string &preset_name = bundle->filament_presets[idx];
+        const Preset *     preset      = bundle->filaments.find_preset(preset_name);
+        std::string        name        = preset != nullptr && !preset->alias.empty() ? preset->alias : preset_name;
+        tile.tip                       = from_u8(name);
+        for (const char *prefix : {"Bambu ", "Generic "})
+            if (boost::starts_with(name, prefix)) {
+                name.erase(0, strlen(prefix));
+                break;
+            }
+        tile.name    = from_u8(name);
+        tile.used    = std::find(used.begin(), used.end(), idx + 1) != used.end();
+        const auto &bad = bundle->incompatible_nozzle_diameter_slots;
+        tile.problem = std::find(bad.begin(), bad.end(), size_t(idx)) != bad.end();
+
+        if (obj != nullptr && preset != nullptr && !preset->filament_id.empty()) {
+            const std::pair<const int, DynamicPrintConfig> *match = nullptr;
+            for (const auto &entry : bundle->filament_ams_list) {
+                const DynamicPrintConfig &tray = entry.second;
+                if (tray.opt_string("filament_id", 0u) != preset->filament_id || tray.opt_string("filament_colour", 0u) != color) continue;
+                if (match == nullptr) match = &entry;
+                if (taken.count(entry.first) == 0) {
+                    match = &entry;
+                    break;
+                }
+            }
+            if (match != nullptr) {
+                taken.insert(match->first);
+                const DynamicPrintConfig &tray = match->second;
+                const std::string         slot = tray.opt_string("tray_name", 0u);
+                tile.slot                      = slot == "Ext" ? _L("External") : from_u8(slot);
+                if (const DevAmsTray *spool = obj->GetFilaSystem()->GetAmsTray(tray.opt_string("ams_id", 0u), tray.opt_string("slot_id", 0u)))
+                    if (spool->remain > 0 && spool->remain <= 100) tile.remain = spool->remain;
+                tile.tip += "\n" + (slot == "Ext" ? _L("External Spool") : "AMS " + tile.slot);
+                if (tile.remain > 0) tile.tip += wxString::Format(", %d %%", tile.remain);
+            }
+        }
+        tiles.push_back(std::move(tile));
+    }
+    return tiles;
 }
 
 void Sidebar::priv::refresh_printer_details()
@@ -4448,13 +4528,11 @@ Sidebar::Sidebar(Plater *parent)
     auto toggle_filament_content = [this]() {
         if (!p->m_filament_area_wrapper->IsShown()) {
             p->m_filament_area_wrapper->Show();
-            p->m_panel_filament_subtitle->Show();
             p->m_filament_icon->SetToolTip(_L("Collapse panel"));
             p->m_filament_icon->SetBitmap_("sidebar_menu_up");
             recalc_filament_scroll_sizes();
         } else {
             p->m_filament_area_wrapper->Hide();
-            p->m_panel_filament_subtitle->Hide();
             p->m_filament_icon->SetToolTip(_L("Expand panel"));
             p->m_filament_icon->SetBitmap_("sidebar_menu_down");
         }
@@ -4645,12 +4723,58 @@ Sidebar::Sidebar(Plater *parent)
         subtitle_sizer->SetMinSize(-1, FromDIP(28));
         p->m_panel_filament_subtitle->SetSizer(subtitle_sizer);
         scrolled_sizer->Add(p->m_panel_filament_subtitle, 0, wxEXPAND | wxTOP | wxBOTTOM, FromDIP(5));
+        p->m_panel_filament_subtitle->Hide(); // the tiles below add and delete filaments
     }
 
     // ---- Wrapper panel for collapse/expand of all filament content ----
     p->m_filament_area_wrapper = new wxPanel(p->scrolled, wxID_ANY);
     p->m_filament_area_wrapper->SetBackgroundColour(*wxWHITE);
     auto* wrapper_sizer = new wxBoxSizer(wxVERTICAL);
+
+    {
+        FilamentTilePanel::Callbacks tiles;
+        auto combo_at      = [this](int i) { return i >= 0 && i < int(p->combos_filament.size()) ? p->combos_filament[i] : nullptr; };
+        tiles.collect      = [this]() { return p->collect_filament_tiles(); };
+        tiles.ams_known    = [this]() { return !wxGetApp().preset_bundle->filament_ams_list.empty() && p->plater->is_same_printer_for_connected_and_selected(false); };
+        tiles.choose       = [this, combo_at](int i, const wxRect &rect) {
+            if (auto *combo = combo_at(i)) combo->PopupBelow(p->filament_tiles, rect);
+        };
+        tiles.color        = [combo_at](int i) {
+            auto *combo = combo_at(i);
+            if (combo == nullptr || combo->clr_picker == nullptr) return;
+            wxCommandEvent evt(wxEVT_BUTTON, combo->clr_picker->GetId());
+            evt.SetEventObject(combo->clr_picker);
+            combo->clr_picker->GetEventHandler()->ProcessEvent(evt);
+        };
+        tiles.menu         = [this, combo_at](int i, const wxPoint &pos) {
+            auto *combo = combo_at(i);
+            if (combo == nullptr) return;
+            const wxPoint pt      = wxGetApp().mainframe->ScreenToClient(p->filament_tiles->ClientToScreen(pos));
+            p->m_menu_filament_id = combo->get_filament_idx();
+            p->plater->PopupMenu(p->plater->filament_action_menu(combo->get_filament_idx()), pt.x, pt.y);
+        };
+        tiles.add          = [this]() { add_filament(); };
+        tiles.sync         = [this]() {
+            if (ams_btn != nullptr && ams_btn->IsEnabled()) sync_ams_list();
+        };
+        tiles.list_open    = []() { return wxGetApp().app_config->get_bool("filament_list_open"); };
+        tiles.toggle_list  = [this]() {
+            const bool open = !wxGetApp().app_config->get_bool("filament_list_open");
+            wxGetApp().app_config->set_bool("filament_list_open", open);
+            p->m_physical_scroll_area->Show(open);
+            p->m_filament_area_wrapper->Layout();
+            if (open) p->relayout_filament_grid(true);
+            sync_filament_area_height();
+        };
+        tiles.height_changed = [this]() {
+            p->m_filament_area_wrapper->InvalidateBestSize();
+            p->m_filament_area_wrapper->Layout();
+            m_scrolled_sizer->Layout();
+            p->scrolled->Layout();
+        };
+        p->filament_tiles = new FilamentTilePanel(p->m_filament_area_wrapper, std::move(tiles));
+        wrapper_sizer->Add(p->filament_tiles, 0, wxEXPAND | wxTOP, FromDIP(4));
+    }
 
     // ---- Physical filament scroll area (independent scrollbar) ----
     p->m_physical_scroll_area = new wxScrolledWindow(p->m_filament_area_wrapper, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxTAB_TRAVERSAL);
@@ -4698,6 +4822,7 @@ Sidebar::Sidebar(Plater *parent)
         e.Skip();
     });
     wrapper_sizer->Add(p->m_physical_scroll_area, 0, wxEXPAND, 0);
+    p->m_physical_scroll_area->Show(wxGetApp().app_config->get_bool("filament_list_open"));
 
     // ---- Mixed Filament section (inside wrapper, outside scroll areas) ----
     // 1) "+ 添加混色" button (shown when no mixed filaments exist)
