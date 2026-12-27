@@ -213,6 +213,7 @@ public:
 
     const std::string& get_name() const { return m_data.name; }
     std::string get_icon_filename(bool is_dark_mode) const;
+    void render_window(float toolbar_height) const; // only what an active item shows, without the icon
     const std::string& get_tooltip() const { return m_data.tooltip; }
     const std::string& get_additional_tooltip() const { return m_data.additional_tooltip; }
     void set_additional_tooltip(const std::string& text) { m_data.additional_tooltip = text; }
@@ -388,6 +389,11 @@ public:
     bool is_enabled() const;
     void set_enabled(bool enable);
 
+    // bambustudiomulti: drawn by the tool rail beside the canvas; here only the windows of the
+    // active tools are left. Takes no space and no mouse.
+    void set_hidden(bool hidden) { m_hidden = hidden; }
+    bool is_hidden() const { return m_hidden; }
+
     float get_icons_size() const;
     float get_width() const;
     float get_height() const;
@@ -488,6 +494,7 @@ private:
     mutable bool m_icons_texture_dirty{ true };
     mutable GLTexture m_icons_texture;
     bool m_enabled{ false };
+    bool m_hidden{ false };
     GLToolbar::EType m_type{ GLToolbar::EType::Normal };
     std::string m_name{};
     std::vector<std::shared_ptr<GLToolbarItem>> m_items;

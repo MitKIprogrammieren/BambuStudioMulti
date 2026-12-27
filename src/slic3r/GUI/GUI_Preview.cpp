@@ -4,6 +4,8 @@
 #include "IMSlider.hpp"
 #include "IMSlider_Utils.hpp"
 #include "GUI_Preview.hpp"
+#include "ToolRail.hpp"
+#include "GLToolbar.hpp"
 #include "GUI_App.hpp"
 #include "GUI.hpp"
 #include "I18N.hpp"
@@ -115,7 +117,32 @@ bool View3D::init(wxWindow* parent, Bed3D& bed, Model* model, DynamicPrintConfig
     m_canvas->enable_labels(true);
     m_canvas->enable_slope(true);
 
-    wxBoxSizer* main_sizer = new wxBoxSizer(wxVERTICAL);
+    // bambustudiomulti: the tools as a column beside the canvas
+    GLCanvas3D *canvas = m_canvas;
+    auto *rail = new ToolRail(
+        this,
+        [canvas](const std::string &name) {
+            ToolRail::State state;
+            const auto &toolbar = canvas->get_tool_bar();
+            if (!toolbar || toolbar->get_item_id(name) < 0) return state;
+            const auto item = toolbar->get_item(name);
+            if (!item) return state;
+            state.available = item->is_visible();
+            state.enabled   = item->is_enabled();
+            state.pressed   = item->is_pressed();
+            return state;
+        },
+        [this, canvas](const std::string &name) {
+            const int id = canvas->get_main_toolbar_item_id(name);
+            if (id < 0) return;
+            m_canvas_widget->SetFocus();
+            canvas->force_main_toolbar_left_action(id);
+            canvas->set_as_dirty();
+            canvas->request_extra_frame();
+        });
+
+    wxBoxSizer* main_sizer = new wxBoxSizer(wxHORIZONTAL);
+    main_sizer->Add(rail, 0, wxEXPAND, 0);
     main_sizer->Add(m_canvas_widget, 1, wxALL | wxEXPAND, 0);
 
     SetSizer(main_sizer);

@@ -17,6 +17,9 @@ public:
 
 	void Rescale();
 
+	// bambustudiomulti: drawn as an on / off switch
+	void SetSwitchStyle();
+
 #ifdef __WXOSX__
     virtual bool Enable(bool enable = true) wxOVERRIDE;
 #endif

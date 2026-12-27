@@ -26527,3 +26527,63 @@ msgstr "Profil"
 
 msgid "Printer profile, build plate, nozzle and AMS"
 msgstr "Druckerprofil, Druckplatte, Düse und AMS"
+
+msgid "Painting"
+msgstr "Bemalen"
+
+msgid "Supports"
+msgstr "Stützen"
+
+msgid "Brim ears"
+msgstr "Mausohren"
+
+msgid "Into objects"
+msgstr "In Objekte"
+
+msgid "Into parts"
+msgstr "In Teile"
+
+msgid "Drag to move, right click for options"
+msgstr "Ziehen zum Verschieben, Rechtsklick für mehr"
+
+msgid "Show in the bar"
+msgstr "In die Leiste legen"
+
+msgid "Restore default order"
+msgstr "Standard wiederherstellen"
+
+msgid "Move below \"More\""
+msgstr "Unter „Mehr“ legen"
+
+msgid "Placement"
+msgstr "Platzierung"
+
+msgid "Automatic"
+msgstr "Automatisch"
+
+msgid "At all overhangs"
+msgstr "Alle Überhänge"
+
+msgid "Only where painted"
+msgstr "Nur wo bemalt"
+
+msgid "New part"
+msgstr "Teil dazu"
+
+msgid "New plate"
+msgstr "Platte dazu"
+
+msgid "Cut apart"
+msgstr "Schneiden"
+
+msgid "Split up"
+msgstr "Trennen"
+
+msgid "On face"
+msgstr "Auf Fläche"
+
+msgid "Orient part"
+msgstr "Ausrichten"
+
+msgid "Combine bodies"
+msgstr "Verrechnen"

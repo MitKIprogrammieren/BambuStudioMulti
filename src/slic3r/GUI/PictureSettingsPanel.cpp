@@ -283,7 +283,7 @@ void PictureSettingsPanel::build_quality()
     }
 }
 
-void PictureSettingsPanel::build_strength(bool simple)
+void PictureSettingsPanel::build_strength()
 {
     const DynamicPrintConfig &config = *m_tab->get_config();
     // the "Frequent" page of the object settings has no pattern field
@@ -304,12 +304,6 @@ void PictureSettingsPanel::build_strength(bool simple)
     }
     const std::string combined = "kombi_" + family + "_" + std::to_string(std::clamp(loops, 1, 6)) + "_" +
                                  std::to_string(nearest(density, {10, 15, 20, 25, 40, 60}));
-
-    if (!simple) {
-        m_live_picture = from_u8(combined);
-        m_live_text    = pattern_name + ", " + double_to_string(density, 1) + " %\n" + wxString::Format("%s: %d", _L("Wall loops"), loops);
-        return;
-    }
 
     const auto *spiral = config.option<ConfigOptionBool>("spiral_mode");
     const wxString note = spiral != nullptr && spiral->value ? _L("Not used in spiral vase mode") : wxString();
@@ -349,30 +343,35 @@ void PictureSettingsPanel::build_support()
         const bool enabled = config.opt_bool("enable_support");
         const auto type    = config.opt_enum<SupportType>("support_type");
         const bool tree    = type == stTreeAuto || type == stTree;
+        const bool manual  = type == stNormal || type == stTree;
         auto       choose  = [tab](SupportType t) {
             return [tab, t]() { set_options(tab, {{"enable_support", boost::any(true)}, {"support_type", boost::any(int(t))}}); };
         };
         const Tile off{"stuetzen_aus", _L("Without"), "", !enabled, [tab]() { set_options(tab, {{"enable_support", boost::any(false)}}); }};
         if (m_tab->get_field("support_type") != nullptr)
             add_section(_L("Support"), {off,
-                                        {"stuetzen_normal", _L("Normal"), "", enabled && !tree, choose(stNormalAuto)},
-                                        {"stuetzen_baum", _L("Tree"), "", enabled && tree, choose(stTreeAuto)}});
+                                        {"stuetzen_normal", _L("Normal"), "", enabled && !tree, choose(manual ? stNormal : stNormalAuto)},
+                                        {"stuetzen_baum", _L("Tree"), "", enabled && tree, choose(manual ? stTree : stTreeAuto)}});
         else // only on / off is available here, the type stays as it is
             add_section(_L("Support"), {off,
                                         {tree ? "stuetzen_baum" : "stuetzen_normal", _L("On"), "", enabled,
                                          [tab]() { set_options(tab, {{"enable_support", boost::any(true)}}); }}});
     }
 
-    if (m_tab->get_field("support_threshold_angle") != nullptr && config.opt_bool("enable_support")) {
+    if (!config.opt_bool("enable_support")) return;
+    const auto type   = config.opt_enum<SupportType>("support_type");
+    const bool tree   = type == stTreeAuto || type == stTree;
+    const bool manual = type == stNormal || type == stTree;
+    if (m_tab->get_field("support_type") != nullptr) {
+        auto choose = [tab](SupportType t) { return [tab, t]() { set_options(tab, {{"support_type", boost::any(int(t))}}); }; };
+        add_section(_L("Placement"), {{"stuetzart_auto", _L("Automatic"), _L("At all overhangs"), !manual, choose(tree ? stTreeAuto : stNormalAuto)},
+                                      {"stuetzart_manuell", _L("Manual"), _L("Only where painted"), manual, choose(tree ? stTree : stNormal)}});
+    }
+
+    if (!manual && m_tab->get_field("support_threshold_angle") != nullptr) {
         const int angle = config.opt_int("support_threshold_angle");
         add_numbers("", "winkel_" + std::to_string(nearest(angle, {20, 30, 40, 50, 60})),
                     {number("support_threshold_angle", _L("Threshold angle"), angle, wxString::FromUTF8("\u00b0"), true, {20, 30, 40, 50, 60}, 5, 1, 90)});
-    }
-
-    if (m_tab->get_field("raft_layers") != nullptr) {
-        const int layers = config.opt_int("raft_layers");
-        add_numbers("", layers <= 0 ? "haftung_ohne" : "floss_" + std::to_string(std::min(layers, 5)),
-                    {number("raft_layers", _L("Raft layers"), layers, "", true, {0, 1, 2, 3, 5}, 1, 0, 100)});
     }
 }
 
@@ -459,32 +458,27 @@ void PictureSettingsPanel::build_temperature()
 void PictureSettingsPanel::update_from_config()
 {
     m_sections.clear();
-    m_live_picture.clear();
-    m_live_text.clear();
 
-    const bool simple = wxGetApp().get_mode() == comSimple;
+    // the same pictures in both modes; expert mode lists more settings below them
     if (m_page_title == "Strength")
-        build_strength(simple);
+        build_strength();
     else if (m_page_title == "Filament")
         build_temperature();
-    else if (simple) {
-        if (m_page_title == "Speed") build_speed();
-        if (m_page_title == "Quality")
-            build_quality();
-        else if (m_page_title == "Support")
-            build_support();
-        else if (m_page_title == "Others")
-            build_others();
-        else if (m_page_title == "Frequent") { // object and part selection
-            build_strength(true);
-            build_support();
-        }
+    else if (m_page_title == "Speed")
+        build_speed();
+    else if (m_page_title == "Quality")
+        build_quality();
+    else if (m_page_title == "Support")
+        build_support();
+    else if (m_page_title == "Others")
+        build_others();
+    else if (m_page_title == "Frequent") { // object and part selection
+        build_strength();
+        build_support();
     }
 
     int height = 0;
-    if (!m_live_picture.empty())
-        height = FromDIP(104);
-    else if (!m_sections.empty()) {
+    if (!m_sections.empty()) {
         height = FromDIP(6);
         for (const Section &section : m_sections) height += section_height(section);
     }
@@ -644,21 +638,6 @@ void PictureSettingsPanel::on_paint(wxPaintEvent &)
         return th;
     };
 
-    if (!m_live_picture.empty()) {
-        const double m = FromDIP(12), w = GetClientSize().x - 2 * m, h = FromDIP(96);
-        gc->SetPen(*wxTRANSPARENT_PEN);
-        gc->SetBrush(wxBrush(color(ThemeColor::Grey250)));
-        gc->DrawRoundedRectangle(m, FromDIP(4), w, h, FromDIP(10));
-        const double pw = FromDIP(122);
-        if (const wxBitmap &bitmap = load_picture(into_u8(m_live_picture)); bitmap.IsOk())
-            gc->DrawBitmap(bitmap, m + FromDIP(4), FromDIP(4) + (h - pw * PICTURE_RATIO) / 2, pw, pw * PICTURE_RATIO);
-        const double x = m + pw + FromDIP(16), tw = w - pw - FromDIP(24);
-        double       y = FromDIP(24);
-        y += draw_text(_L("Current settings"), Label::Head_14, text, x, y, tw, false) + FromDIP(4);
-        y += draw_text(m_live_text.BeforeFirst('\n'), Label::Body_13, muted, x, y, tw, false) + FromDIP(2);
-        draw_text(m_live_text.AfterFirst('\n'), Label::Body_13, muted, x, y, tw, false);
-        return;
-    }
 
     for (size_t s = 0; s < m_sections.size(); ++s) {
         const Section &section = m_sections[s];

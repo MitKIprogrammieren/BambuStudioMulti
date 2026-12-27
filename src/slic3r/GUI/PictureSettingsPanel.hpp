@@ -63,7 +63,7 @@ private:
     };
 
     void  build_quality();
-    void  build_strength(bool simple);
+    void  build_strength();
     void  build_support();
     void  build_others();
     void  build_speed();
@@ -87,8 +87,6 @@ private:
     Tab *                m_tab{nullptr};
     wxString             m_page_title;
     std::vector<Section> m_sections;
-    wxString             m_live_picture; // expert mode: one picture of the current values
-    wxString             m_live_text;
     int                  m_hover_section{-1};
     int                  m_hover_tile{-1};
     int                  m_hover_chip{-1};

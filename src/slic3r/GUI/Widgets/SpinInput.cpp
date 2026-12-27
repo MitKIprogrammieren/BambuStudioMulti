@@ -30,9 +30,9 @@ SpinInput::SpinInput()
 {
     radius = 0;
     border_width     = 1;
-    border_color     = StateColor(std::make_pair(0xDBDBDB, (int) StateColor::Disabled), std::make_pair(0x0A8F42, (int) StateColor::Hovered),
-                              std::make_pair(0xDBDBDB, (int) StateColor::Normal));
-    background_color = StateColor(std::make_pair(0xF0F0F1, (int) StateColor::Disabled), std::make_pair(*wxWHITE, (int) StateColor::Normal));
+    border_color     = StateColor(std::make_pair(0xF0F0F1, (int) StateColor::Disabled), std::make_pair(0x0A8F42, (int) StateColor::Hovered),
+                              std::make_pair(0xF1F1F1, (int) StateColor::Normal));
+    background_color = StateColor(std::make_pair(0xF0F0F1, (int) StateColor::Disabled), std::make_pair(0xF1F1F1, (int) StateColor::Normal));
 }
 
 
@@ -288,6 +288,8 @@ Button *SpinInput::createButton(bool inc)
 {
     auto btn = new Button(this, "", inc ? "spin_inc" : "spin_dec", wxBORDER_NONE, 9);
     btn->SetCornerRadius(0);
+    btn->SetBackgroundColor(StateColor(std::make_pair(ThemeColor::Grey300, (int) StateColor::Hovered), std::make_pair(ThemeColor::Grey250, (int) StateColor::Normal)));
+    btn->SetBorderColor(StateColor(ThemeColor::Grey250));
     btn->DisableFocusFromKeyboard();
     btn->Bind(wxEVT_LEFT_DOWN, [=](auto &e) {
         delta = inc ? 1 : -1;

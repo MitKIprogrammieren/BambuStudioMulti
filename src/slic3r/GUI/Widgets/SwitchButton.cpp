@@ -140,12 +140,17 @@ void SwitchButton::Rescale()
 #else
                 wxDC &dc2(memdc);
 #endif
-				dc2.SetBrush(wxBrush(track_color.colorForStates(state)));
-				dc2.SetPen(wxPen(track_color.colorForStates(state)));
-                dc2.DrawRoundedRectangle(wxRect({0, 0}, trackSize), trackSize.y / 2);
-				dc2.SetBrush(wxBrush(thumb_color.colorForStates(StateColor::Checked | StateColor::Enabled)));
-				dc2.SetPen(wxPen(thumb_color.colorForStates(StateColor::Checked | StateColor::Enabled)));
-				dc2.DrawRoundedRectangle(wxRect({ i == 0 ? BS : (trackSize.x - thumbSize.x - BS), BS}, thumbSize), thumbSize.y / 2);
+                // bambustudiomulti: a quiet segmented control; light theme keeps the green thumb for the white text
+                const bool     dark  = Slic3r::GUI::wxGetApp().dark_mode();
+                const wxColour track = dark ? wxColour(51, 56, 55) : track_color.colorForStates(state);
+                const wxColour thumb = dark ? wxColour(76, 84, 80) : thumb_color.colorForStates(StateColor::Checked | StateColor::Enabled);
+                const int      round = trackSize.y / 3;
+				dc2.SetBrush(wxBrush(track));
+				dc2.SetPen(wxPen(track));
+                dc2.DrawRoundedRectangle(wxRect({0, 0}, trackSize), round);
+				dc2.SetBrush(wxBrush(thumb));
+				dc2.SetPen(wxPen(thumb));
+				dc2.DrawRoundedRectangle(wxRect({ i == 0 ? BS : (trackSize.x - thumbSize.x - BS), BS}, thumbSize), round - BS);
 			}
             memdc.SetTextForeground(text_color.colorForStates(state ^ StateColor::Checked));
             auto text_y = BS + (thumbSize.y - textSize[0].y) / 2;

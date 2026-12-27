@@ -1301,6 +1301,7 @@ public:
 
     int get_main_toolbar_item_id(const std::string& name) const;
     void force_main_toolbar_left_action(int item_id);
+    const std::shared_ptr<GLToolbar>& get_tool_bar() const { return get_main_toolbar(); } // for ToolRail
     void force_main_toolbar_right_action(int item_id);
 
     bool has_toolpaths_to_export() const;

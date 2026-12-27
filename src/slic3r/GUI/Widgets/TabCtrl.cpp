@@ -105,10 +105,13 @@ int TabCtrl::AppendItem(const wxString &item,
     btn->SetFont(GetFont());
     btn->SetTextColor(StateColor(
         std::make_pair(0x6B6B6C, (int) StateColor::NotChecked),
-        std::make_pair(*wxLIGHT_GREY, (int) StateColor::Normal)));
-    btn->SetBackgroundColor(StateColor());
-    btn->SetCornerRadius(0);
-    btn->SetPaddingSize({TAB_BUTTON_PADDING});
+        std::make_pair(0x0A8F42, (int) StateColor::Normal)));
+    btn->SetBackgroundColor(StateColor(std::make_pair(*wxWHITE, (int) StateColor::NotChecked),
+                                       std::make_pair(ThemeColor::LightGreen, (int) StateColor::Normal)));
+    btn->SetBorderColor(StateColor(std::make_pair(*wxWHITE, (int) StateColor::NotChecked),
+                                   std::make_pair(ThemeColor::LightGreen, (int) StateColor::Normal)));
+    btn->SetCornerRadius(FromDIP(8));
+    btn->SetPaddingSize({FromDIP(7), FromDIP(5)});
     btns.push_back(btn);
     if (btns.size() > 1)
         sizer->GetItem(sizer->GetItemCount() - 1)->SetMinSize({0, 0});
@@ -334,10 +337,7 @@ void TabCtrl::doRender(wxDC& dc)
 #else
     dc.SetPen(wxPen(border_color.colorForStates(states), border_width));
     dc.DrawLine(0, size.y - BS2, size.x, size.y - BS2);
-    wxColour c("#0A8F42");
-    dc.SetPen(wxPen(c, 1));
-    dc.SetBrush(c);
-    dc.DrawRoundedRectangle(x1 - radius, size.y - BS2 - border_width * 3, x2 + radius * 2 - x1, border_width * 3, radius);
+    (void) x2; // the selected tab is a filled button
 #endif
 }
 

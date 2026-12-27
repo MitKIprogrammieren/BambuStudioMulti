@@ -343,6 +343,8 @@ set(SLIC3R_GUI_SOURCES
     GUI/PictureSettingsPanel.hpp
     GUI/PrinterPicturePanel.cpp
     GUI/PrinterPicturePanel.hpp
+    GUI/ToolRail.cpp
+    GUI/ToolRail.hpp
     GUI/ParamsPanel.hpp
     GUI/PrintHostDialogs.cpp
     GUI/PrintHostDialogs.hpp

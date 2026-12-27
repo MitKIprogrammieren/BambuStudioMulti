@@ -365,6 +365,15 @@ void GLToolbarItem::render(unsigned int tex_id, unsigned int tex_width, unsigned
     }
 }
 
+void GLToolbarItem::render_window(float toolbar_height) const
+{
+    if (!is_pressed()) return;
+    if (m_last_action_type == Left && m_data.left.can_render())
+        m_data.left.render_callback(render_rect[0], render_rect[1], render_rect[2], render_rect[3], toolbar_height);
+    else if (m_last_action_type == Right && m_data.right.can_render())
+        m_data.right.render_callback(render_rect[0], render_rect[1], render_rect[2], render_rect[3], toolbar_height);
+}
+
 void GLToolbarItem::render_image(unsigned int tex_id, float left, float right, float bottom, float top, unsigned int tex_width, unsigned int tex_height, unsigned int icon_size) const
 {
     GLTexture::Quad_UVs image_uvs = { { 0.0f, 0.0f }, { 1.0f, 0.0f }, { 1.0f, 1.0f }, { 0.0f, 1.0f } };
@@ -583,7 +592,7 @@ float GLToolbar::get_height() const
     if (m_layout.dirty)
         calc_layout();
 
-    return m_layout.height;
+    return m_hidden ? 0.0f : m_layout.height;
 }
 
 bool GLToolbar::add_item(const GLToolbarItem::Data& data, GLToolbarItem::EType type)
@@ -1014,6 +1023,24 @@ void GLToolbar::render(const Camera& t_camera)
     if (!m_enabled || m_items.empty())
         return;
 
+    if (m_hidden) {
+        // the windows of the tools open at the top left, next to the tool rail
+        const float inv_zoom = (float)t_camera.get_inv_zoom();
+        const auto &viewport = t_camera.get_viewport();
+        const float size     = m_layout.icons_size * m_layout.scale * inv_zoom;
+        const float left     = -0.5f * (float)viewport[2] * inv_zoom + 0.25f * size, top = 0.5f * (float)viewport[3] * inv_zoom;
+        const float margin   = 0.25f * m_layout.icons_size * m_layout.scale;
+        for (const auto &item : m_items) {
+            if (!item || item->is_separator()) continue;
+            item->render_rect[0] = left;
+            item->render_rect[1] = left + size;
+            item->render_rect[2] = top - size;
+            item->render_rect[3] = top;
+            item->render_window(margin);
+        }
+        return;
+    }
+
     const auto& p_renderer = get_renderer();
 
     if (!p_renderer) {
@@ -1114,7 +1141,7 @@ void GLToolbar::set_rendering_mode(EToolbarRenderingMode mode)
 
 void GLToolbar::render_arrow(const std::weak_ptr<GLToolbarItem>& highlighted_item)
 {
-    if (!m_enabled || m_items.empty()) {
+    if (!m_enabled || m_hidden || m_items.empty()) {
         return;
     }
     const auto& p_renderer = get_renderer();
@@ -1126,7 +1153,7 @@ void GLToolbar::render_arrow(const std::weak_ptr<GLToolbarItem>& highlighted_ite
 
 bool GLToolbar::on_mouse(wxMouseEvent& evt, GLCanvas3D& parent)
 {
-    if (!m_enabled)
+    if (!m_enabled || m_hidden)
         return false;
 
     Vec2d mouse_pos((double)evt.GetX(), (double)evt.GetY());
@@ -1422,7 +1449,7 @@ void GLToolbar::update_hover_state(const Vec2d& mouse_pos, GLCanvas3D& parent)
 
 int GLToolbar::contains_mouse(const Vec2d& mouse_pos, const GLCanvas3D& parent) const
 {
-    if (!m_enabled)
+    if (!m_enabled || m_hidden)
         return -1;
 
     for (size_t i = 0; i < m_items.size(); ++i) {

@@ -8140,6 +8140,7 @@ bool GLCanvas3D::_init_main_toolbar()
         m_main_toolbar->set_position_mode(ToolbarLayout::EPositionMode::TopMiddle);
     }
     m_main_toolbar->set_collapsed_offset(8); // by design from UX
+    m_main_toolbar->set_hidden(m_canvas_type == ECanvasType::CanvasView3D); // see ToolRail
 
     BackgroundTexture::Metadata background_data;
     background_data.filename = m_is_dark ? "toolbar_background_dark.png" : "toolbar_background.png";

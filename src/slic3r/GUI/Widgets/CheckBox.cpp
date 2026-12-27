@@ -43,6 +43,21 @@ void CheckBox::SetHalfChecked(bool value)
 	update();
 }
 
+void CheckBox::SetSwitchStyle()
+{
+    m_on           = ScalableBitmap(this, "toggle_on", 18);
+    m_off          = ScalableBitmap(this, "toggle_off", 18);
+    m_on_focused   = m_on;
+    m_off_focused  = m_off;
+    m_on_disabled  = ScalableBitmap(this, "toggle_on_disabled", 18);
+    m_off_disabled = ScalableBitmap(this, "toggle_off_disabled", 18);
+    m_half = m_half_focused = ScalableBitmap(this, "toggle_half", 18); // objects with different values
+    m_half_disabled         = m_off_disabled;
+    SetSize(m_on.GetBmpSize());
+    SetMinSize(m_on.GetBmpSize());
+    update();
+}
+
 void CheckBox::Rescale()
 {
     m_on.msw_rescale();
