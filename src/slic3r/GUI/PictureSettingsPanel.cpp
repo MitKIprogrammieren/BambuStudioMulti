@@ -161,7 +161,7 @@ int PictureSettingsPanel::tile_height() const { return FromDIP(122); }
 int PictureSettingsPanel::section_height(const Section &section) const
 {
     const int head = section.title.empty() ? 0 : FromDIP(30);
-    return section.numbers.empty() ? head + tile_height() : head + FromDIP((section.speed_scale ? 188 : 168) + 72 * int(section.numbers.size()));
+    return section.numbers.empty() ? head + tile_height() : head + FromDIP((section.speed_scale ? 136 : 116) + 72 * int(section.numbers.size()));
 }
 
 void PictureSettingsPanel::add_section(const wxString &title, std::vector<Tile> tiles, const wxString &note)
@@ -508,7 +508,7 @@ void PictureSettingsPanel::layout_tiles()
             section.tiles[i].rect = wxRect(margin + int(i) * (w + gap), y + head, w, tile_height() - FromDIP(6));
 
         const int x = margin + FromDIP(10), inner = std::max(5, std::min(width, FromDIP(460)) - 2 * FromDIP(10)), chip_gap = FromDIP(5), step = FromDIP(28);
-        int       row = y + (section.title.empty() ? 0 : head) + FromDIP(section.speed_scale ? 182 : 162);
+        int       row = y + (section.title.empty() ? 0 : head) + FromDIP(section.speed_scale ? 130 : 110);
         for (Number &number : section.numbers) {
             const int values = int(number.chips.size()) - 2, chip = (inner - (values - 1) * chip_gap) / std::max(1, values);
             for (int i = 0; i < values; ++i) number.chips[i].rect = wxRect(x + i * (chip + chip_gap), row + FromDIP(34), chip, step);
@@ -558,7 +558,7 @@ void PictureSettingsPanel::paint_numbers(wxGraphicsContext &gc, int index)
     gc.SetBrush(wxBrush(color(ThemeColor::Grey250)));
     gc.DrawRoundedRectangle(x, top, w, h, FromDIP(10));
 
-    const double pw = std::min<double>(w - FromDIP(16), FromDIP(216));
+    const double pw = std::min<double>(w - FromDIP(16), FromDIP(144));
     if (const wxBitmap &bitmap = load_picture(section.picture); bitmap.IsOk())
         gc.DrawBitmap(bitmap, x + (w - pw) / 2, top + FromDIP(2), pw, pw * PICTURE_RATIO);
 
@@ -567,7 +567,7 @@ void PictureSettingsPanel::paint_numbers(wxGraphicsContext &gc, int index)
         const bool     dark = wxGetApp().dark_mode();
         const wxString slow = _L("Slow"), fast = _L("Fast");
         const double   box = FromDIP(16), gap = FromDIP(4), scale = 4 * box + 3 * gap;
-        double         sx = x + (w - scale) / 2, sy = top + FromDIP(162);
+        double         sx = x + (w - scale) / 2, sy = top + FromDIP(110);
         gc.SetFont(Label::Body_12, color(wxColour("#6B6B6A")));
         gc.GetTextExtent(slow, &tw, &th);
         gc.DrawText(slow, sx - tw - FromDIP(7), sy + (FromDIP(8) - th) / 2);

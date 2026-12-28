@@ -30,8 +30,9 @@ namespace Slic3r { namespace GUI {
 namespace {
 
 constexpr int DETAILS     = 1000; // hit() result for the line below the tiles
-constexpr int ROW_HEIGHT  = 84;
-constexpr int LINE_HEIGHT = 34;
+constexpr int ROW_HEIGHT  = 60;
+constexpr int PHOTO_HEIGHT = 32;
+constexpr int LINE_HEIGHT = 26;
 constexpr const char *DETAILS_KEY = "printer_details_open";
 
 const wxBitmap &load_picture(const std::string &path)
@@ -79,10 +80,11 @@ PrinterPicturePanel::PrinterPicturePanel(wxWindow *parent) : wxPanel(parent, wxI
             SetCursor(hover >= 0 ? wxCURSOR_HAND : wxCURSOR_ARROW);
             if (hover == DETAILS)
                 SetToolTip(_L("Printer profile, build plate, nozzle and AMS"));
-            else if (hover >= 0)
-                SetToolTip(PartPlate::printer_per_plate_enabled() ? _L("Click to assign this printer to the current plate. Click again to remove it.") :
-                                                                    _L("Click to use this printer for the project."));
-            else
+            else if (hover >= 0) {
+                const wxString plates = m_tiles[hover].plates.empty() ? wxString() : _L("Plate") + " " + m_tiles[hover].plates + "\n";
+                SetToolTip(plates + (PartPlate::printer_per_plate_enabled() ? _L("Click to assign this printer to the current plate. Click again to remove it.") :
+                                                                              _L("Click to use this printer for the project.")));
+            } else
                 UnsetToolTip();
             Refresh();
         }
@@ -184,7 +186,7 @@ std::vector<PrinterPicturePanel::Tile> PrinterPicturePanel::collect() const
             for (PartPlate *plate : plates.get_plate_list())
                 if (plate != nullptr && plate->get_assigned_dev_id() == dev_id)
                     numbers += (numbers.empty() ? "" : ", ") + wxString::Format("%d", plate->get_index() + 1);
-            if (!numbers.empty()) tile.plates = _L("Plate") + " " + numbers;
+            tile.plates = numbers; // the number alone leaves the picture visible, the tooltip says what it is
             tile.selected = current != nullptr && current->get_assigned_dev_id() == dev_id;
         } else if (obj->get_show_printer_type() == model && (match < 0 || dev_id == m_last_choice))
             match = int(tiles.size());
@@ -204,7 +206,7 @@ void PrinterPicturePanel::update_printers()
     m_tiles                = std::move(tiles);
     m_hover                = -1;
     if (old_count != m_tiles.size()) {
-        SetMinSize(wxSize(-1, m_tiles.empty() ? 0 : rows() * FromDIP(ROW_HEIGHT) + FromDIP(LINE_HEIGHT + 4)));
+        SetMinSize(wxSize(-1, m_tiles.empty() ? 0 : rows() * FromDIP(ROW_HEIGHT) + FromDIP(LINE_HEIGHT)));
         Show(!m_tiles.empty());
         if ((old_count == 0) != m_tiles.empty() && on_details_change) on_details_change();
         // content panel, scrolled area, sidebar
@@ -225,9 +227,9 @@ void PrinterPicturePanel::layout_tiles()
     const int width  = std::max(1, (GetClientSize().x - 2 * margin - (count - 1) * gap) / count);
     for (size_t i = 0; i < m_tiles.size(); ++i)
         m_tiles[i].rect = wxRect(margin + int(i) % count * (width + gap), int(i) / count * row + FromDIP(3), width, row - FromDIP(6));
-    m_details_rect = wxRect(margin, rows() * row + FromDIP(2), GetClientSize().x - 2 * margin, FromDIP(LINE_HEIGHT - 2));
+    m_details_rect = wxRect(margin, rows() * row + FromDIP(1), GetClientSize().x - 2 * margin, FromDIP(LINE_HEIGHT - 2));
     // three or four columns, depending on the width of the sidebar
-    const int height = rows() * row + FromDIP(LINE_HEIGHT + 4);
+    const int height = rows() * row + FromDIP(LINE_HEIGHT);
     if (GetMinSize().y != height) {
         SetMinSize(wxSize(-1, height));
         CallAfter([this]() {
@@ -298,7 +300,7 @@ void PrinterPicturePanel::on_paint(wxPaintEvent &)
         gc->DrawRoundedRectangle(x, y, w, h, FromDIP(10));
 
         // The photos show dark printers: keep a light backdrop in both themes.
-        const double px = x + FromDIP(4), py = y + FromDIP(4), pw = w - FromDIP(8), ph = FromDIP(48);
+        const double px = x + FromDIP(4), py = y + FromDIP(4), pw = w - FromDIP(8), ph = FromDIP(PHOTO_HEIGHT);
         const wxColour backdrop = wxGetApp().dark_mode() ? wxColour(211, 217, 214) : wxColour(255, 255, 255);
         const wxColour faded    = wxGetApp().dark_mode() ? wxColour(138, 145, 141) : wxColour(238, 240, 239);
         gc->SetPen(*wxTRANSPARENT_PEN);
@@ -332,10 +334,10 @@ void PrinterPicturePanel::on_paint(wxPaintEvent &)
             gc->SetFont(Label::Head_10, wxColour(255, 255, 255));
             const wxString badge = fit(tile.plates, pw - FromDIP(12));
             gc->GetTextExtent(badge, &tw, &th);
-            const double bw = tw + FromDIP(10), bh = th + FromDIP(4);
+            const double bh = th + FromDIP(4), bw = std::max(bh, tw + FromDIP(10));
             gc->SetBrush(wxBrush(tile.selected ? accent : wxColour(89, 96, 92)));
             gc->DrawRoundedRectangle(px + pw - bw - FromDIP(3), py + FromDIP(3), bw, bh, FromDIP(5));
-            gc->DrawText(badge, px + pw - bw - FromDIP(3) + FromDIP(5), py + FromDIP(3) + FromDIP(2));
+            gc->DrawText(badge, px + pw - FromDIP(3) - (bw + tw) / 2, py + FromDIP(3) + FromDIP(2));
         }
     }
 

@@ -15,14 +15,16 @@ namespace Slic3r { namespace GUI {
 
 namespace {
 
-constexpr int ROW_HEIGHT    = 88;
-constexpr int SWATCH_HEIGHT = 34;
-constexpr int LINE_HEIGHT   = 32;
+constexpr int ROW_HEIGHT    = 54;
+constexpr int SLOT_HEIGHT   = 20; // more if a tile shows its AMS slot
+constexpr int SWATCH_HEIGHT = 24;
+constexpr int LINE_HEIGHT   = 30;
 
 // hit() results: tile index, plus COLOR on the colour field
 constexpr int COLOR = 1000;
 constexpr int SYNC  = 2000;
 constexpr int LIST  = 2001;
+constexpr int MIX   = 2002;
 
 bool is_light(const wxColour &c) { return 0.299 * c.Red() + 0.587 * c.Green() + 0.114 * c.Blue() > 150; }
 
@@ -53,6 +55,8 @@ FilamentTilePanel::FilamentTilePanel(wxWindow *parent, Callbacks callbacks) : wx
             const int count = int(m_tiles.size());
             if (what == SYNC)
                 m_do.sync();
+            else if (what == MIX)
+                m_do.mix();
             else if (what == LIST)
                 m_do.toggle_list();
             else if (what == count)
@@ -85,14 +89,23 @@ int FilamentTilePanel::columns() const { return GetClientSize().x >= FromDIP(360
 
 int FilamentTilePanel::rows() const { return (int(m_tiles.size()) + 1 + columns() - 1) / columns(); }
 
+int FilamentTilePanel::row_height() const
+{
+    bool slots = m_ams_known;
+    for (const Tile &tile : m_tiles) slots = slots || !tile.slot.empty() || tile.remain > 0;
+    return FromDIP(ROW_HEIGHT + (slots ? SLOT_HEIGHT : 0));
+}
+
 void FilamentTilePanel::update_tiles()
 {
     std::vector<Tile> tiles = m_do.collect();
     const bool        known = m_do.ams_known();
-    if (tiles == m_tiles && known == m_ams_known) return;
+    const bool        mix   = m_do.can_mix();
+    if (tiles == m_tiles && known == m_ams_known && mix == m_can_mix) return;
     const bool count_changed = tiles.size() != m_tiles.size();
     m_tiles                  = std::move(tiles);
     m_ams_known              = known;
+    m_can_mix                = mix;
     if (count_changed) m_hover = -1;
     layout_tiles();
     Refresh();
@@ -100,15 +113,17 @@ void FilamentTilePanel::update_tiles()
 
 void FilamentTilePanel::layout_tiles()
 {
-    const int margin = FromDIP(8), gap = FromDIP(6), row = FromDIP(ROW_HEIGHT), count = columns();
+    const int margin = FromDIP(8), gap = FromDIP(6), row = row_height(), count = columns();
     const int width  = std::max(1, (GetClientSize().x - 2 * margin - (count - 1) * gap) / count);
     m_rects.clear();
     for (int i = 0; i <= int(m_tiles.size()); ++i)
         m_rects.emplace_back(margin + i % count * (width + gap), i / count * row + FromDIP(4), width, row - FromDIP(6));
 
     const int y = rows() * row + FromDIP(3), h = FromDIP(LINE_HEIGHT - 4), w = GetClientSize().x - 2 * margin;
-    m_list_rect = wxRect(margin + w - FromDIP(76), y, FromDIP(76), h);
-    m_sync_rect = wxRect(margin, y, std::min(FromDIP(170), std::max(1, w - m_list_rect.width - gap)), h);
+    const int buttons = m_can_mix ? 3 : 2, part = std::max(1, (w - (buttons - 1) * gap) / buttons);
+    m_sync_rect = wxRect(margin, y, part, h);
+    m_mix_rect  = m_can_mix ? wxRect(margin + part + gap, y, part, h) : wxRect();
+    m_list_rect = wxRect(margin + w - part, y, part, h);
 
     const int height = rows() * row + FromDIP(LINE_HEIGHT + 6);
     if (GetMinSize().y != height) {
@@ -121,6 +136,7 @@ int FilamentTilePanel::hit(const wxPoint &pos) const
 {
     if (m_tiles.empty()) return -1; // not filled yet
     if (m_sync_rect.Contains(pos)) return SYNC;
+    if (m_mix_rect.Contains(pos)) return MIX;
     if (m_list_rect.Contains(pos)) return LIST;
     for (size_t i = 0; i < m_rects.size(); ++i)
         if (m_rects[i].Contains(pos))
@@ -140,6 +156,8 @@ void FilamentTilePanel::on_motion(wxMouseEvent &evt)
         UnsetToolTip();
     else if (hover == SYNC)
         SetToolTip(_L("Synchronize filament list from AMS"));
+    else if (hover == MIX)
+        SetToolTip(_L("Add Mixed Filament"));
     else if (hover == LIST)
         SetToolTip(_L("Show the filaments as a list with all options"));
     else if (hover == count)
@@ -268,12 +286,20 @@ void FilamentTilePanel::on_paint(wxPaintEvent &)
     gc->GetTextExtent(sync, &tw, &th);
     gc->DrawText(sync, m_sync_rect.x + (m_sync_rect.width - tw) / 2, m_sync_rect.y + (m_sync_rect.height - th) / 2);
 
+    if (!m_mix_rect.IsEmpty()) {
+        button(m_mix_rect, m_hover == MIX);
+        gc->SetFont(Label::Body_12, text);
+        const wxString mix = fit("+ " + _L("Mixed colors"), m_mix_rect.width - FromDIP(12));
+        gc->GetTextExtent(mix, &tw, &th);
+        gc->DrawText(mix, m_mix_rect.x + (m_mix_rect.width - tw) / 2, m_mix_rect.y + (m_mix_rect.height - th) / 2);
+    }
+
     button(m_list_rect, m_hover == LIST);
     const wxString list = fit(_L("List"), m_list_rect.width - FromDIP(30));
     gc->SetFont(Label::Body_12, text);
     gc->GetTextExtent(list, &tw, &th);
-    gc->DrawText(list, m_list_rect.x + FromDIP(10), m_list_rect.y + (m_list_rect.height - th) / 2);
-    const double cx = m_list_rect.GetRight() - FromDIP(13), cy = m_list_rect.y + m_list_rect.height / 2., a = FromDIP(4), up = m_do.list_open() ? -1 : 1;
+    gc->DrawText(list, m_list_rect.x + (m_list_rect.width - FromDIP(14) - tw) / 2, m_list_rect.y + (m_list_rect.height - th) / 2);
+    const double cx = m_list_rect.x + (m_list_rect.width - FromDIP(14) + tw) / 2 + FromDIP(12), cy = m_list_rect.y + m_list_rect.height / 2., a = FromDIP(4), up = m_do.list_open() ? -1 : 1;
     gc->SetPen(wxPen(muted, FromDIP(2)));
     wxGraphicsPath arrow = gc->CreatePath();
     arrow.MoveToPoint(cx - a, cy - up * a / 2);

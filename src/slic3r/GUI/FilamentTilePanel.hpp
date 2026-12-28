@@ -43,6 +43,8 @@ public:
         std::function<void(int, const wxPoint &)> menu;      // point: in panel coordinates
         std::function<void()>                     add;
         std::function<void()>                     sync;
+        std::function<void()>                     mix;       // create a mixed filament
+        std::function<bool()>                     can_mix;
         std::function<void()>                     toggle_list;
         std::function<bool()>                     list_open;
         std::function<void()>                     height_changed;
@@ -55,6 +57,7 @@ public:
 private:
     int  columns() const;
     int  rows() const;
+    int  row_height() const;
     void layout_tiles();
     int  hit(const wxPoint &pos) const;
     void on_motion(wxMouseEvent &evt);
@@ -63,7 +66,8 @@ private:
     Callbacks           m_do;
     std::vector<Tile>   m_tiles;
     std::vector<wxRect> m_rects; // one more than tiles: "add"
-    wxRect              m_sync_rect, m_list_rect;
+    wxRect              m_sync_rect, m_mix_rect, m_list_rect;
+    bool                m_can_mix{false};
     bool                m_ams_known{false};
     int                 m_hover{-1};
     wxTimer             m_timer;

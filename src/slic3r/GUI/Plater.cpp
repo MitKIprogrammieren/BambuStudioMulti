@@ -1105,6 +1105,7 @@ struct Sidebar::priv
     wxStaticText *  m_text_printer_settings = nullptr;
     wxPanel* m_panel_printer_content = nullptr;
     std::function<void()> toggle_filaments;
+    bool m_can_add_first_mixed = false;
     bool filaments_folded_for_details = false;
     void make_room_for_settings();
 
@@ -1378,6 +1379,8 @@ void Sidebar::priv::layout_printer(bool isBBL, NozzleLayout layout)
         diameter_btns->Hide();
         nozzle_card->Hide();
     }
+    for (size_t i = 0; i < vsizer_printer->GetItemCount(); ++i) // the gaps belong to the details
+        if (wxSizerItem *gap = vsizer_printer->GetItem(i); gap->IsSpacer()) gap->AssignSpacer(0, printer_details_folded() ? 0 : FromDIP(4));
     if (!vsizer_printer->IsShown(hsizer_extruder))
         update_extruder_separator_icon(false, false);
 
@@ -4785,6 +4788,8 @@ Sidebar::Sidebar(Plater *parent)
         tiles.sync         = [this]() {
             if (ams_btn != nullptr && ams_btn->IsEnabled()) sync_ams_list();
         };
+        tiles.mix          = [this]() { add_mixed_filament(); };
+        tiles.can_mix      = [this]() { return p->m_can_add_first_mixed; };
         tiles.list_open    = []() { return wxGetApp().app_config->get_bool("filament_list_open"); };
         tiles.toggle_list  = [this]() {
             const bool open = !wxGetApp().app_config->get_bool("filament_list_open");
@@ -4991,7 +4996,7 @@ Sidebar::Sidebar(Plater *parent)
         wrapper_sizer->Add(p->m_panel_mixed_warning, 0, wxEXPAND | wxLEFT | wxRIGHT, FromDIP(8));
     }
     // Bottom margin of the filament content, above the process title bar.
-    wrapper_sizer->AddSpacer(FromDIP(16));
+    wrapper_sizer->AddSpacer(FromDIP(4));
 
     // Initially hide mixed filament UI
     p->m_btn_add_mixed_filament->Hide();
@@ -8852,7 +8857,10 @@ void Sidebar::update_mixed_filament_list(bool reload_3d)
     const bool   total_at_limit  = total_filaments >= MAX_FILAMENT_COUNT;
     const bool   phys_at_limit   = num_physical >= MAX_PHYSICAL_FILAMENT_COUNT || total_at_limit;
     const bool   mixed_at_limit  = mixed_indices.size() >= MAX_MIXED_FILAMENT_COUNT || total_at_limit;
-    p->m_btn_add_mixed_filament->Show(can_mix && !has_mixed && !mixed_at_limit);
+    // The tiles have a button for it in their bottom line, see FilamentTilePanel.
+    p->m_can_add_first_mixed = can_mix && !has_mixed && !mixed_at_limit;
+    p->m_btn_add_mixed_filament->Hide();
+    if (p->filament_tiles != nullptr) p->filament_tiles->update_tiles();
     p->m_panel_mixed_title->Show(has_mixed);
     p->m_mixed_scroll_area->Show(has_mixed);
     p->m_panel_mixed_content->Show(has_mixed);
