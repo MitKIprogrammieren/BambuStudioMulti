@@ -10738,6 +10738,7 @@ public:
         bool                     active        = false;
         bool                     waiting_slice = false;
         bool                     job_sent      = false;
+        bool                     hand_over     = false; // open the file in the official program instead of sending it
         struct Target { std::string dev_id, dev_name, preset; };
         std::vector<int>         plates;   // plate indices in send order
         std::vector<Target>      targets;  // printer for each entry of plates
@@ -10750,7 +10751,8 @@ public:
     } m_assigned_run;
     void assigned_send_set_status(size_t pos, const wxString &state);
     const AssignedSendRun::Target &assigned_target(size_t pos) const { return m_assigned_run.targets[pos]; }
-    void assigned_send_start(const std::vector<int> &plates, const std::vector<AssignedSendRun::Target> &targets);
+    void assigned_send_start(const std::vector<int> &plates, const std::vector<AssignedSendRun::Target> &targets, bool hand_over = false);
+    void hand_over_plate(int plate_idx);
     void assigned_send_show_progress();
     wxTimer *m_assigned_watchdog = nullptr; // detects slices that never started
     // set while the printer preset is switched by the assigned send run: keep objects on their plates
@@ -28816,6 +28818,98 @@ void Plater::send_to_assigned_printers()
     p->assigned_send_start(plates, targets);
 }
 
+void Plater::hand_over_plates(bool all)
+{
+    if (p->m_assigned_run.active) return;
+    const std::string current_preset = wxGetApp().preset_bundle->printers.get_selected_preset_name();
+    std::vector<PartPlate *> list;
+    if (all) {
+        for (PartPlate *plate : p->partplate_list.get_plate_list())
+            if (plate && plate->has_printable_instances()) list.push_back(plate);
+    } else if (PartPlate *plate = p->partplate_list.get_curr_plate(); plate && plate->has_printable_instances())
+        list.push_back(plate);
+
+    std::vector<int>                                 plates;
+    std::vector<Plater::priv::AssignedSendRun::Target> targets;
+    for (PartPlate *plate : list) {
+        const std::string preset = plate->get_assigned_printer_preset().empty() ? current_preset : plate->get_assigned_printer_preset();
+        const std::string name   = plate->get_assigned_dev_name().empty() ? preset : plate->get_assigned_dev_name();
+        plates.push_back(plate->get_index());
+        targets.push_back({plate->get_assigned_dev_id(), name, preset});
+    }
+    if (plates.empty()) {
+        MessageDialog(this, _L("The current plate has no printable objects."), _L("Hand over plates"), wxICON_INFORMATION | wxOK).ShowModal();
+        return;
+    }
+    p->assigned_send_start(plates, targets, true);
+}
+
+// Bambu Connect takes files by link (wiki.bambulab.com, "third party integration"). Without it the original Bambu Studio opens the file.
+static wxString bsm_open_in_official_program(const boost::filesystem::path &file, const std::string &name)
+{
+    const std::string url = "bambu-connect://import-file?path=" + Http::url_encode(file.string()) + "&name=" + Http::url_encode(name) + "&version=1.0.0";
+#ifdef __APPLE__
+    const wxString home = wxGetHomeDir();
+    auto find_app = [&home](std::initializer_list<const char *> names) -> wxString {
+        for (const char *app : names)
+            for (const wxString &folder : {wxString("/Applications/"), home + "/Applications/"})
+                if (wxDirExists(folder + app)) return folder + app;
+        return {};
+    };
+    if (!find_app({"Bambu Connect.app"}).empty() && wxLaunchDefaultBrowser(from_u8(url))) return "Bambu Connect";
+    if (const wxString app = find_app({"BambuStudio.app", "Bambu Studio.app"}); !app.empty()) {
+        const wxString path = from_path(file);
+        const wchar_t *argv[] = {L"/usr/bin/open", L"-a", app.wc_str(), path.wc_str(), nullptr};
+        if (wxExecute(argv, wxEXEC_SYNC) == 0) return "Bambu Studio";
+    }
+    return {};
+#else
+    return wxLaunchDefaultBrowser(from_u8(url)) ? wxString("Bambu Connect") : wxString();
+#endif
+}
+
+void Plater::priv::hand_over_plate(int plate_idx)
+{
+    const wxString title = _L("Hand over plates");
+    const wxString label = wxString::Format(_L("Plate %d"), plate_idx + 1) + wxString::FromUTF8(" \u2192 ") + from_u8(assigned_target(m_assigned_run.pos).dev_name);
+
+    // the name says where the plate belongs, the printer itself is chosen in the other program
+    std::string name = "P" + std::to_string(plate_idx + 1) + " " + assigned_target(m_assigned_run.pos).dev_name;
+    if (const std::string project = into_u8(q->get_project_name()); !project.empty()) name += " " + project;
+    for (char &c : name)
+        if (strchr("/\\:*?\"<>|%&#", c) != nullptr || static_cast<unsigned char>(c) < 32) c = '_';
+
+    boost::system::error_code     ec;
+    const boost::filesystem::path folder = into_path(wxStandardPaths::Get().GetTempDir()) / "BambuStudioMulti";
+    boost::filesystem::create_directories(folder, ec);
+    const boost::filesystem::path file = folder / into_path(from_u8(name + ".gcode.3mf")).filename();
+
+    assigned_send_set_status(m_assigned_run.pos, _L("handing over"));
+    if (q->export_3mf(file, SaveStrategy::Silence | SaveStrategy::SplitModel | SaveStrategy::WithGcode | SaveStrategy::SkipModel, plate_idx) < 0) {
+        assigned_send_next(label + ": " + _L("Export sliced file") + " - " + _L("failed"));
+        return;
+    }
+    const wxString program = bsm_open_in_official_program(file, name);
+    if (program.empty()) {
+        m_assigned_run.failed.push_back(label + ": " + _L("Neither Bambu Connect nor the original Bambu Studio was found. Install one of them."));
+        assigned_send_finish(true);
+        return;
+    }
+    m_assigned_run.sent.push_back(label + " (" + program + ")");
+    assigned_send_set_status(m_assigned_run.pos, _L("handed over"));
+    // one after the other: the other program shows one file at a time
+    if (m_assigned_run.pos + 1 < m_assigned_run.plates.size()) {
+        MessageDialog ask(q, wxString::Format(_L("%s is open in %s. Start the print there, then continue here with the next plate."), label, program), title,
+                          wxICON_INFORMATION | wxOK | wxCANCEL);
+        ask.SetButtonLabel(wxID_OK, _L("Next plate"));
+        if (ask.ShowModal() != wxID_OK) {
+            assigned_send_finish(true);
+            return;
+        }
+    }
+    assigned_send_next();
+}
+
 void Plater::send_plate_to_printer(int plate_idx, const std::string &dev_id)
 {
     if (p->m_assigned_run.active) return;
@@ -28840,9 +28934,10 @@ void Plater::send_plate_to_printer(int plate_idx, const std::string &dev_id)
     p->assigned_send_start({plate_idx}, {{dev_id, obj->get_dev_name(), preset}});
 }
 
-void Plater::priv::assigned_send_start(const std::vector<int> &plates, const std::vector<AssignedSendRun::Target> &targets)
+void Plater::priv::assigned_send_start(const std::vector<int> &plates, const std::vector<AssignedSendRun::Target> &targets, bool hand_over)
 {
     m_assigned_run         = AssignedSendRun();
+    m_assigned_run.hand_over = hand_over;
     m_assigned_run.active  = true;
     m_assigned_run.plates  = plates;
     m_assigned_run.targets = targets;
@@ -28864,7 +28959,7 @@ void Plater::priv::assigned_send_show_progress()
     if (!notification_manager) return;
     notification_manager->close_notification_of_type(NotificationType::BsmAssignedSendProgress);
     if (!m_assigned_run.active) return;
-    wxString text = _L("Send to assigned printers") + "\n";
+    wxString text = (m_assigned_run.hand_over ? _L("Hand over plates") : _L("Send to assigned printers")) + "\n";
     for (size_t i = 0; i < m_assigned_run.plates.size(); ++i) {
         wxString   name  = from_u8(m_assigned_run.targets[i].dev_name);
         text += wxString::Format(_L("Plate %d"), m_assigned_run.plates[i] + 1) + wxString::FromUTF8(" \u2192 ") + name + ": " +
@@ -28984,6 +29079,7 @@ void Plater::priv::assigned_send_plate(int plate_idx)
 {
     PartPlate *plate = partplate_list.get_plate(plate_idx);
     if (!plate) { assigned_send_next(); return; }
+    if (m_assigned_run.hand_over) { hand_over_plate(plate_idx); return; }
     const auto    &target = assigned_target(m_assigned_run.pos);
     const wxString label  = wxString::Format(_L("Plate %d"), plate_idx + 1) + wxString::FromUTF8(" \u2192 ") + from_u8(target.dev_name);
 
@@ -29041,7 +29137,7 @@ void Plater::priv::assigned_send_finish(bool aborted)
     main_frame->request_select_tab(MainFrame::TabPosition::tp3DEditor);
     wxString msg;
     if (!m_assigned_run.sent.empty()) {
-        msg += _L("Sent:") + "\n";
+        msg += (m_assigned_run.hand_over ? _L("Handed over:") : _L("Sent:")) + "\n";
         for (const wxString &s : m_assigned_run.sent) msg += "  " + s + "\n";
     }
     if (!m_assigned_run.failed.empty()) {

@@ -2431,6 +2431,8 @@ wxBoxSizer* MainFrame::create_side_tools()
                 wxPostEvent(m_plater, SimpleEvent(EVT_GLTOOLBAR_SEND_MULTI_APP));
             else if (m_print_select == ePrintAssigned)
                 m_plater->send_to_assigned_printers();
+            else if (m_print_select == eHandOverPlate || m_print_select == eHandOverAll)
+                m_plater->hand_over_plates(m_print_select == eHandOverAll);
             else if (m_print_select == ePrintToDevice)
                 m_plater->send_plate_to_printer(-1, m_print_target_dev);
             else if (m_print_select == eSendMultiAppAll)
@@ -2639,6 +2641,22 @@ wxBoxSizer* MainFrame::create_side_tools()
                         p->append_button(dev_btn);
                     }
                 }
+                // bambustudiomulti: Bambu's cloud refuses jobs of self-built versions, the official programs may send them
+                for (const bool all : {false, true}) {
+                    const wxString entry = all ? _L("Hand over all plates") : _L("Hand over plate");
+                    SideButton *   btn   = new SideButton(p, entry, "");
+                    btn->SetCornerRadius(0);
+                    btn->SetToolTip(_L("Slices and opens the result in Bambu Connect or in the original Bambu Studio. You only confirm printing there."));
+                    btn->Bind(wxEVT_BUTTON, [this, p, all, entry](wxCommandEvent &) {
+                        m_print_btn->SetLabel(entry);
+                        m_print_select = all ? eHandOverAll : eHandOverPlate;
+                        m_print_enable = get_enable_print_status();
+                        m_print_btn->Enable(m_print_enable);
+                        this->Layout();
+                        p->Dismiss();
+                    });
+                    p->append_button(btn);
+                }
                 p->append_button(send_to_printer_btn);
                 p->append_button(send_to_printer_all_btn);
                 p->append_button(export_sliced_file_btn);
@@ -2773,6 +2791,10 @@ bool MainFrame::get_enable_print_status()
     // bambustudiomulti: slicing happens during the run, only an assignment is needed
     if (m_print_select == ePrintAssigned)
         return !m_plater->only_gcode_mode() && m_plater->has_any_assigned_plate() && !m_plater->is_sending_to_assigned_printers();
+    if (m_print_select == eHandOverAll)
+        return !m_plater->only_gcode_mode() && !m_plater->is_sending_to_assigned_printers() && !m_plater->model().objects.empty();
+    if (m_print_select == eHandOverPlate)
+        return !m_plater->only_gcode_mode() && !m_plater->is_sending_to_assigned_printers() && current_plate && current_plate->has_printable_instances() && !is_all_plates;
     if (m_print_select == ePrintToDevice)
         return !m_plater->only_gcode_mode() && !m_print_target_dev.empty() && !m_plater->is_sending_to_assigned_printers() &&
                current_plate && current_plate->has_printable_instances() && !is_all_plates;
@@ -2920,7 +2942,7 @@ void MainFrame::update_slice_print_status(SlicePrintEventType event, bool can_sl
         if (m_slice_select == eSlicePlate)
             enable_slice = false;
     }
-    if (!can_print && m_print_select != ePrintAssigned && m_print_select != ePrintToDevice) // bambustudiomulti: the run slices by itself
+    if (!can_print && m_print_select != ePrintAssigned && m_print_select != ePrintToDevice && m_print_select != eHandOverPlate && m_print_select != eHandOverAll) // bambustudiomulti: the run slices by itself
         enable_print = false;
 
 

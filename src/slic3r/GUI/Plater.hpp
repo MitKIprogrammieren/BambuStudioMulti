@@ -630,6 +630,8 @@ public:
     bool has_any_assigned_plate() const;
     // slice every assigned plate with its printer profile and send it to its printer
     void send_to_assigned_printers();
+    // slices the plates and opens each one as a file in Bambu Connect or in the original Bambu Studio, which may send it
+    void hand_over_plates(bool all);
     void select_printer_profile_of(const std::string &dev_id); // printer pictures, per-plate switch off
     void set_printer_per_plate(bool enable); // on / off switch in the sidebar
     // slice the plate (current if -1) with the profile of this printer and send it there

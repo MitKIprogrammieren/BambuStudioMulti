@@ -21362,6 +21362,40 @@ msgstr ""
 msgid "No camera access from the cloud. Turn on LAN liveview on the printer to use the own network."
 msgstr "Die Cloud gibt die Kamera nicht frei. Schalte am Drucker die LAN-Liveansicht ein, dann läuft sie über dein Heimnetz."
 
+msgid "Hand over plate"
+msgstr "Platte übergeben"
+
+msgid "Hand over all plates"
+msgstr "Alle Platten übergeben"
+
+msgid "Hand over plates"
+msgstr "Platten übergeben"
+
+msgid "Slices and opens the result in Bambu Connect or in the original Bambu Studio. You only confirm printing there."
+msgstr "Slict und öffnet das Ergebnis in Bambu Connect oder im originalen Bambu Studio. Dort bestätigst du nur noch den Druck."
+
+msgid "Handed over:"
+msgstr "Übergeben:"
+
+msgid "handing over"
+msgstr "wird übergeben"
+
+msgid "handed over"
+msgstr "übergeben"
+
+msgid "Neither Bambu Connect nor the original Bambu Studio was found. Install one of them."
+msgstr "Weder Bambu Connect noch das originale Bambu Studio wurde gefunden. Bitte eines davon installieren."
+
+#, c-format
+msgid "%s is open in %s. Start the print there, then continue here with the next plate."
+msgstr "%s ist in %s offen. Starte dort den Druck und mach dann hier mit der nächsten Platte weiter."
+
+msgid "Next plate"
+msgstr "Nächste Platte"
+
+msgid "failed"
+msgstr "fehlgeschlagen"
+
 msgid "Mixed colors"
 msgstr "Gemischt"
 

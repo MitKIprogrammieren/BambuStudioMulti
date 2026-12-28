@@ -284,7 +284,9 @@ public:
         eSendMultiApp        = 10,
         eSendMultiAppAll     = 11,
         ePrintAssigned       = 12, // bambustudiomulti: send each plate to its assigned printer
-        ePrintToDevice       = 13  // bambustudiomulti: send the current plate to m_print_target_dev
+        ePrintToDevice       = 13, // bambustudiomulti: send the current plate to m_print_target_dev
+        eHandOverPlate       = 14, // bambustudiomulti: open the sliced plate in the official program
+        eHandOverAll         = 15
     };
 
     std::string m_print_target_dev; // bambustudiomulti: printer for ePrintToDevice
