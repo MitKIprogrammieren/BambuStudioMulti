@@ -19011,7 +19011,7 @@ msgstr ""
 
 #, c-format, boost-format
 msgid "Plate %d"
-msgstr ""
+msgstr "Platte %d"
 
 msgid "Filament matching"
 msgstr "Filamentzuordnung"

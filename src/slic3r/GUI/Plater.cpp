@@ -20835,6 +20835,25 @@ void Plater::priv::on_action_publish(wxCommandEvent &event)
     }
 }
 
+// bambustudiomulti: Bambu's network plug-in refuses print jobs of self-built, unsigned versions. Such jobs are opened in
+// the official program instead. Printers in LAN mode and "direct_send" = true in the configuration keep the original way.
+static bool bsm_send_directly(MachineObject *obj)
+{
+    return wxGetApp().app_config->get("direct_send") == "true" || (obj != nullptr && obj->is_lan_mode_printer());
+}
+
+static bool bsm_send_directly_to_selected()
+{
+    Slic3r::DeviceManager *dev = wxGetApp().getDeviceManager();
+    return bsm_send_directly(dev ? dev->get_selected_machine() : nullptr);
+}
+
+static bool bsm_send_directly_to(const std::string &dev_id)
+{
+    Slic3r::DeviceManager *dev = wxGetApp().getDeviceManager();
+    return bsm_send_directly(dev ? dev->get_my_machine(dev_id) : nullptr);
+}
+
 void Plater::priv::on_action_print_plate(SimpleEvent&)
 {
     if (q != nullptr) {
@@ -20846,6 +20865,11 @@ void Plater::priv::on_action_print_plate(SimpleEvent&)
     if (q->only_gcode_mode()) {
         if (confirm_send_only_gcode())
             q->send_to_printer();
+        return;
+    }
+
+    if (!bsm_send_directly_to_selected()) {
+        q->hand_over_plates(false);
         return;
     }
 
@@ -21012,6 +21036,11 @@ void Plater::priv::on_action_print_all(SimpleEvent&)
     if (q->only_gcode_mode()) {
         if (confirm_send_only_gcode())
             q->send_to_printer(true);
+        return;
+    }
+
+    if (!bsm_send_directly_to_selected()) {
+        q->hand_over_plates(true);
         return;
     }
 
@@ -28815,7 +28844,8 @@ void Plater::send_to_assigned_printers()
         PartPlate *plate = p->partplate_list.get_plate(idx);
         targets.push_back({plate->get_assigned_dev_id(), plate->get_assigned_dev_name(), plate->get_assigned_printer_preset()});
     }
-    p->assigned_send_start(plates, targets);
+    const bool direct = std::any_of(targets.begin(), targets.end(), [](const auto &target) { return bsm_send_directly_to(target.dev_id); });
+    p->assigned_send_start(plates, targets, !direct);
 }
 
 void Plater::hand_over_plates(bool all)
@@ -28931,7 +28961,7 @@ void Plater::send_plate_to_printer(int plate_idx, const std::string &dev_id)
         dlg.ShowModal();
         return;
     }
-    p->assigned_send_start({plate_idx}, {{dev_id, obj->get_dev_name(), preset}});
+    p->assigned_send_start({plate_idx}, {{dev_id, obj->get_dev_name(), preset}}, !bsm_send_directly(obj));
 }
 
 void Plater::priv::assigned_send_start(const std::vector<int> &plates, const std::vector<AssignedSendRun::Target> &targets, bool hand_over)
@@ -28962,7 +28992,7 @@ void Plater::priv::assigned_send_show_progress()
     wxString text = (m_assigned_run.hand_over ? _L("Hand over plates") : _L("Send to assigned printers")) + "\n";
     for (size_t i = 0; i < m_assigned_run.plates.size(); ++i) {
         wxString   name  = from_u8(m_assigned_run.targets[i].dev_name);
-        text += wxString::Format(_L("Plate %d"), m_assigned_run.plates[i] + 1) + wxString::FromUTF8(" \u2192 ") + name + ": " +
+        text += wxString::Format(_L("Plate %d"), m_assigned_run.plates[i] + 1) + " - " + name + ": " /* the notification font has no arrow */ +
                 (i < m_assigned_run.status.size() ? m_assigned_run.status[i] : wxString()) + "\n";
     }
     notification_manager->push_notification(NotificationType::BsmAssignedSendProgress, NotificationManager::NotificationLevel::ImportantNotificationLevel,
@@ -29079,7 +29109,7 @@ void Plater::priv::assigned_send_plate(int plate_idx)
 {
     PartPlate *plate = partplate_list.get_plate(plate_idx);
     if (!plate) { assigned_send_next(); return; }
-    if (m_assigned_run.hand_over) { hand_over_plate(plate_idx); return; }
+    if (m_assigned_run.hand_over || !bsm_send_directly_to(assigned_target(m_assigned_run.pos).dev_id)) { hand_over_plate(plate_idx); return; }
     const auto    &target = assigned_target(m_assigned_run.pos);
     const wxString label  = wxString::Format(_L("Plate %d"), plate_idx + 1) + wxString::FromUTF8(" \u2192 ") + from_u8(target.dev_name);
 
