@@ -21359,6 +21359,9 @@ msgstr ""
 "Bei jedem Druck Geld sparen\n"
 "Schneller + weniger Fehler = echte Einsparungen."
 
+msgid "No camera access from the cloud. Turn on LAN liveview on the printer to use the own network."
+msgstr "Die Cloud gibt die Kamera nicht frei. Schalte am Drucker die LAN-Liveansicht ein, dann läuft sie über dein Heimnetz."
+
 msgid "Mixed colors"
 msgstr "Gemischt"
 

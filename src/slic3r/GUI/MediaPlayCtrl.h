@@ -142,6 +142,7 @@ private:
     int m_remote_proto = 0;
     bool m_device_busy = false;
     bool m_disable_lan = false;
+    bool m_lan_fallback = false; // bambustudiomulti: the cloud gave no camera access, try the own network once
     wxString m_url;
 
     std::deque<wxString> m_tasks;

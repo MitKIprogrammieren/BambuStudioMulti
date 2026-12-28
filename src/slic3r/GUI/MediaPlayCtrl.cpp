@@ -452,6 +452,7 @@ void MediaPlayCtrl::SetMachineObject(MachineObject* obj)
     m_machine = machine;
     BOOST_LOG_TRIVIAL(info) << "MediaPlayCtrl switch machine: " << KV(log_key::dev_id, m_machine);
     m_disable_lan = false;
+    m_lan_fallback = false;
     m_failed_retry = 0;
     m_last_failed_codes.clear();
     m_image_last_machine.clear();
@@ -588,7 +589,7 @@ void MediaPlayCtrl::Play()
 
     NetworkAgent *agent = wxGetApp().getAgent();
     std::string  agent_version = agent ? agent->get_version() : "";
-    if (m_lan_proto > MachineObject::LVL_Disable && (m_lan_mode || !m_remote_proto) && !m_disable_lan && !m_lan_ip.empty()) {
+    if (m_lan_proto > MachineObject::LVL_Disable && (m_lan_mode || !m_remote_proto || m_lan_fallback) && !m_disable_lan && !m_lan_ip.empty()) {
         m_disable_lan = m_remote_proto && !m_lan_mode; // try remote next time
         std::string url;
         if (m_lan_proto == MachineObject::LVL_Local)
@@ -679,7 +680,19 @@ void MediaPlayCtrl::Play()
                             if (n != std::string::npos)
                                 m_failed_code = std::atoi(url.substr(n + 1, url.length() - n - 2).c_str());
                         }
-                        Stop(_L("Connection Failed. Please check the network and try again"), from_u8(url));
+                        BOOST_LOG_TRIVIAL(error) << "MediaPlayCtrl: no camera access from the cloud, code=" << m_failed_code;
+                        if (m_lan_proto > MachineObject::LVL_Disable && !m_lan_ip.empty() && !m_lan_passwd.empty()) {
+                            m_lan_fallback = true;
+                            m_last_state   = MEDIASTATE_IDLE;
+                            m_next_retry   = wxDateTime::Now();
+                            Play();
+                            return;
+                        }
+                        const wxString code = wxString::Format("[%d] ", m_failed_code); // in front, the end of the line is cut off
+                        if (m_lan_proto == MachineObject::LVL_Disable)
+                            Stop(code + _L("No camera access from the cloud. Turn on LAN liveview on the printer to use the own network."), from_u8(url));
+                        else
+                            Stop(code + _L("Connection Failed. Please check the network and try again"), from_u8(url));
                     } else {
                         m_url = url;
                         if (m_media_ctrl) {
@@ -798,7 +811,7 @@ void MediaPlayCtrl::Stop(wxString const &msg, wxString const &msg2)
 
     bool local = tunnel == "local" || tunnel == "rtsp" ||
                  tunnel == "rtsps";
-    if (m_failed_code < 0 && last_state != wxMEDIASTATE_PLAYING && local && (m_failed_retry > 1 || m_user_triggered)) {
+    if (m_failed_code < 0 && last_state != wxMEDIASTATE_PLAYING && local && !m_lan_fallback && (m_failed_retry > 1 || m_user_triggered)) {
         m_next_retry = wxDateTime(); // stop retry
         if (wxGetApp().show_modal_ip_address_enter_dialog(false, _L("LAN Connection Failed (Failed to start liveview)"))) {
             m_failed_retry = 0;
@@ -811,6 +824,7 @@ void MediaPlayCtrl::Stop(wxString const &msg, wxString const &msg2)
             return;
         }
     }
+    m_lan_fallback   = false; // the next try asks the cloud again
     m_user_triggered = false;
     if (m_next_retry.IsValid())
         m_next_retry = wxDateTime::Now() + wxTimeSpan::Seconds(5 * m_failed_retry);
@@ -1275,6 +1289,7 @@ void MediaPlayCtrl::SetStatus(wxString const &msg2, bool hyperlink)
 
     m_status_msg       = msg;
     m_status_hyperlink = hyperlink;
+    m_label_status->SetToolTip(msg); // long messages are cut off
     RefreshStatusLabel();
 }
 
